@@ -35,7 +35,7 @@ Ghouls, Magic Mushrooms and Planetoid don't start on the Master. They do on the 
 
 ## On the board
 
-Castle Quest, on the Master, at full speed : 50 frames a second, 2MHz. About 40 of the 50 are drawn. The keyboard, a gamepad and the network were found. It was restarted several times, and it draws each time.
+Castle Quest on the Master, and these on the Model B, all at full speed : Elite, Exile, Chuckie Egg, Planetoid, Thrust, Repton 2, Frak!, Citadel, Galaforce, Knight Lore. Their pictures are right. Flat out, Citadel's title is 1.4 times real speed, and Repton 2's 1.65. The keyboard, a gamepad and the network were found. It was restarted several times, and it draws each time.
 
 ## Disks
 

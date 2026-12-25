@@ -42,7 +42,7 @@ typedef struct {
 extern BBC bbc;
 extern int bbcSlow;                                                                 // What the last chip that was used cost
 
-typedef struct { uint16_t line;bool isTeletext;uint8_t pixels[ULA_PIXELS]; } BBCLINE;
+typedef struct { uint16_t line;bool isTeletext;uint8_t pixels[ULA_PIXELS] __attribute__((aligned(8))); } BBCLINE;
 typedef struct { uint64_t cycles,busy;uint32_t frames,drawn; } BBCSTATISTICS;
 
 bool BBCInitialise(void);
@@ -76,7 +76,7 @@ bool VIDInitialise(void);
 bool VIDReady(void);
 void VIDFlush(void);
 void VIDRedraw(void);
-void VIDLine(const BBCLINE *l);
+void VIDLine(int line,bool isTeletext,const uint8_t *pixels);
 //      bbc_keyboard.c
 void KEYUpdate(void);                                                               // Once a frame
 void KEYType(const char *text);

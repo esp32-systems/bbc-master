@@ -139,8 +139,16 @@ static int64_t _Time(uint16_t a,int left) {
     return t;
 }
 
-static void _CheckInterrupt(int64_t t) {
-    CPUSetIRQ(VIAInterrupt(&bbc.system,t >> 1) || VIAInterrupt(&bbc.user,t >> 1));
+static bool isAsserted = false;
+
+/**
+ * @brief      While an interrupt is on, the CPU is run without looking for the next. So when it goes off, look again.
+ */
+static void KEEPINRAM(_CheckInterrupt)(int64_t t) {
+    const bool is = VIAInterrupt(&bbc.system,t >> 1) || VIAInterrupt(&bbc.user,t >> 1);
+    if (isAsserted && !is) CPUStop();
+    isAsserted = is;
+    CPUSetIRQ(is);
 }
 
 /**
@@ -217,6 +225,8 @@ static void _WriteADC(int reg,uint8_t d,int64_t t) {
     VIASetControlLine(&bbc.system,VIA_CB1,true,t >> 1);
 }
 
+#define WHEN_CHANGES    (0x6FF0)                                                    // A VIA's registers that do : timers, shifter, ACR, IFR, IER
+
 uint8_t KEEPINRAM(BBCReadChip)(uint16_t a,int left) {
     const int64_t t = _Time(a,left);
     uint8_t d = 0xFE;                                                               // Nothing : the bus still has the address's high byte. No second processor, for one
@@ -251,7 +261,7 @@ void KEEPINRAM(BBCWriteChip)(uint16_t a,uint8_t d,int left) {
         VIAWrite(v,a & 15,d,t >> 1);
         if (v == &bbc.system) _SystemOutputs(t >> 1);
         _CheckInterrupt(t);
-        CPUStop();                                                         // When it next interrupts may have changed.
+        if ((WHEN_CHANGES >> (a & 15)) & 1) CPUStop();                              // When it next interrupts may have changed.
     }
 }
 
@@ -270,9 +280,11 @@ static void KEEPINRAM(_RunTo)(int64_t end) {
         if (FDCNext(&bbc.fdc) * 2 < next) next = FDCNext(&bbc.fdc) * 2;
         if (bbc.adc.done < next) next = bbc.adc.done;
         if (next <= now) next = now + 1;
-        const uint64_t a = VIACyclesToInterrupt(&bbc.system,now >> 1),b = VIACyclesToInterrupt(&bbc.user,now >> 1);
-        const int64_t first = ((now >> 1) + (int64_t)((a < b) ? a : b)) * 2;
-        if (first < next) next = (first <= now) ? now + 1 : first;
+        if (!isAsserted) {
+            const uint64_t a = VIACyclesToInterrupt(&bbc.system,now >> 1),b = VIACyclesToInterrupt(&bbc.user,now >> 1);
+            const int64_t first = ((now >> 1) + (int64_t)((a < b) ? a : b)) * 2;
+            if (first < next) next = (first <= now) ? now + 1 : first;
+        }
         sliceEnd = next;running = true;
         const int done = CPUExecute((int)(next - now));
         running = false;
@@ -301,7 +313,6 @@ static void _KeepTime(void) {
  * @param[in]  draw  Show it
  */
 void KEEPINRAM(BBCRunFrame)(bool draw) {
-    static BBCLINE l;
     KEYUpdate();_DataBus(now >> 1);_Buttons(now >> 1);_KeepTime();DSKUpdate();
     CRTC *c = &bbc.crtc;
     for (int line = 0;line < MOST_LINES;line++) {
@@ -312,14 +323,12 @@ void KEEPINRAM(BBCRunFrame)(bool draw) {
         const int y = ((line >= MOST_LINES) ? 0 : line + 1) - FIRST_LINE;
         drawing = draw && y >= 0 && y < BBC_LINES;
         drawn = 0;
-        ULAStartLine(&bbc.ula,c->line,c->scan == 0 && !c->isAdjusting,c->row == 0 && c->scan == 0);
+        ULAStartLine(&bbc.ula,c->line,c->scan == 0 && !c->isAdjusting,c->row == 0 && c->scan == 0,drawing);
         const int64_t end = lineStart + c->chars * (ULAIsFast(&bbc.ula) ? 1 : 2);
         _RunTo(end);
         if (drawing) {
             _DrawTo(end);
-            l.line = y;l.isTeletext = bbc.ula.isTeletext;
-            memcpy(l.pixels,bbc.ula.pixels,l.isTeletext ? ULA_TTX_PIXELS : ULA_PIXELS);
-            VIDLine(&l);
+            VIDLine(y,bbc.ula.isTeletext,bbc.ula.pixels);
         }
         lineStart = end;
     }

@@ -12,7 +12,8 @@
 //      Each byte is made into pixels when the machine gives it, so the palette can change in the middle of a line.
 //
 //      A byte is shifted left as it is shown, with ones coming in. Its bits 7, 5, 3 and 1 are the colour. How far it is shifted
-//      in a byte's time is the number of pixels in it.
+//      in a byte's time is the number of pixels in it. That is slow to work out, so what each byte looks like is kept until
+//      the colours or the mode change.
 //
 
 #include <string.h>
@@ -30,6 +31,7 @@ static void _Colours(VIDPROC *v) {
         const int p = v->palette[i];
         v->colours[i] = ((p & 8) && (v->control & FLASH)) ? p & 7 : (p & 7) ^ 7;
     }
+    v->version++;
 }
 
 void ULASetFont(VIDPROC *v,const uint8_t *font) { v->font = font; }
@@ -41,8 +43,8 @@ void KEEPINRAM(ULAWrite)(VIDPROC *v,int reg,uint8_t d) {
     _Colours(v);
 }
 
-void KEEPINRAM(ULAStartLine)(VIDPROC *v,int line,bool isNewRow,bool isNewFrame) {
-    memset(v->pixels,0,sizeof(v->pixels));
+void KEEPINRAM(ULAStartLine)(VIDPROC *v,int line,bool isNewRow,bool isNewFrame,bool isShown) {
+    if (isShown) memset(v->pixels,0,sizeof(v->pixels));
     v->isTeletext = (v->control & TELETEXT) != 0;v->cursor = -1;
     v->ink = 7;v->paper = 0;v->held = 0;
     v->isGraphics = v->isSeparated = v->isHolding = v->isFlashing = v->isDouble = v->isHidden = v->heldSeparated = false;
@@ -104,6 +106,21 @@ static void _Teletext(VIDPROC *v,uint8_t *to,uint8_t d,int line,bool isInverse) 
     v->ink = nextInk;
 }
 
+/**
+ * @brief      Work out what a byte looks like : 8 pixels of mode 0's, or 16.
+ */
+static void KEEPINRAM(_MakeShape)(VIDPROC *v,uint8_t d) {
+    const int width = ULA_BYTE * ((v->control & FAST) ? 1 : 2),size = 8 >> ((v->control >> 2) & 3);
+    uint8_t *to = (uint8_t *)v->shapes[d];
+    uint32_t bits = d;
+    for (int i = 0;i < width;i += size) {
+        const uint8_t c = v->colours[((bits >> 4) & 8) | ((bits >> 3) & 4) | ((bits >> 2) & 2) | ((bits >> 1) & 1)];
+        for (int j = 0;j < size;j++) *to++ = c;
+        bits = (bits << 1) | 1;
+    }
+    v->madeFor[d] = v->version;
+}
+
 void KEEPINRAM(ULAByte)(VIDPROC *v,int x,uint8_t d,int line,bool isBlank,bool isCursor) {
     if (isCursor) v->cursor = 0;
     bool isInverse = false;
@@ -111,20 +128,17 @@ void KEEPINRAM(ULAByte)(VIDPROC *v,int x,uint8_t d,int line,bool isBlank,bool is
         isInverse = v->control & ((v->cursor == 0) ? CURSOR_FIRST : (v->cursor == 1) ? CURSOR_SECOND : CURSOR_REST);
         if (++v->cursor > 3) v->cursor = -1;
     }
-    const uint8_t swap = isInverse ? 7 : 0;
     if (v->isTeletext) {
         x = x * 3 / 4;
         if (x >= 0 && x + 12 <= ULA_TTX_PIXELS) _Teletext(v,v->pixels + x,d,line,isInverse);
         return;
     }
-    const int width = ULA_BYTE * ((v->control & FAST) ? 1 : 2),size = 8 >> ((v->control >> 2) & 3);
-    if (x < 0 || x + width > ULA_PIXELS) return;
-    uint8_t *to = v->pixels + x;
-    if (isBlank) { memset(to,swap,width);return; }
-    uint32_t bits = d;
-    for (int i = 0;i < width;i += size) {
-        const uint8_t c = v->colours[((bits >> 4) & 8) | ((bits >> 3) & 4) | ((bits >> 2) & 2) | ((bits >> 1) & 1)] ^ swap;
-        for (int j = 0;j < size;j++) *to++ = c;
-        bits = (bits << 1) | 1;
-    }
+    const bool isFast = (v->control & FAST) != 0;
+    if (x < 0 || x + (isFast ? ULA_BYTE : ULA_BYTE * 2) > ULA_PIXELS) return;
+    uint64_t *to = (uint64_t *)(v->pixels + x);                                     // (x is always a multiple of 8.)
+    const uint64_t swap = isInverse ? 0x0707070707070707 : 0;
+    if (isBlank) { to[0] = swap;if (!isFast) to[1] = swap;return; }
+    if (v->madeFor[d] != v->version) _MakeShape(v,d);
+    to[0] = v->shapes[d][0] ^ swap;
+    if (!isFast) to[1] = v->shapes[d][1] ^ swap;
 }

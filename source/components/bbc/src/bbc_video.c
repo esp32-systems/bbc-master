@@ -76,7 +76,12 @@ static void KEEPINRAM(_Do)(const BBCLINE *l) {
 #ifdef RUNTIME
 
 static bool _QueueInitialise(void) { return true; }
-void VIDLine(const BBCLINE *l) { _Do(l); }
+void VIDLine(int line,bool isTeletext,const uint8_t *pixels) {
+    static BBCLINE l;
+    l.line = line;l.isTeletext = isTeletext;
+    memcpy(l.pixels,pixels,sizeof(l.pixels));
+    _Do(&l);
+}
 bool VIDReady(void) { return true; }
 void VIDFlush(void) { }
 
@@ -106,11 +111,13 @@ static void KEEPINRAM(_Task)(void *arg) {
 
 static void KEEPINRAM(_Wake)(void) { if (GET(sleeping)) xTaskNotifyGive(task); }
 
-void KEEPINRAM(VIDLine)(const BBCLINE *l) {
+void KEEPINRAM(VIDLine)(int line,bool isTeletext,const uint8_t *pixels) {
     if (added - GET(taken) >= JOBS) { _Wake();while (added - GET(taken) >= JOBS) { } }
-    jobs[added % JOBS] = *l;
+    BBCLINE *l = &jobs[added % JOBS];
+    l->line = line;l->isTeletext = isTeletext;
+    memcpy(l->pixels,pixels,sizeof(l->pixels));
     SET(added,added + 1);
-    if (l->line == BBC_LINES - 1 || added - GET(taken) >= WAKE_AT) _Wake();
+    if (line == BBC_LINES - 1 || added - GET(taken) >= WAKE_AT) _Wake();
 }
 
 /**
