@@ -2,6 +2,7 @@
 
 ## 25th December 2026
 
+- **The board's screen no longer stays blank when it starts.** A frame cut short, as the BBC sets up its screen, left lines that the drawing task was never woken for, and nothing was drawn after that.
 - **It runs on the board**, at full speed. Castle Quest was the first game there.
 - Settings are saved on a new SD card : `/bbc` is made if it isn't there. The Master's battery memory isn't saved before there is any.
 - Tests for the 6845 and the disk controller, and the rest of the documents.

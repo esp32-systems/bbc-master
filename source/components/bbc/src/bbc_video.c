@@ -113,7 +113,15 @@ void KEEPINRAM(VIDLine)(const BBCLINE *l) {
     if (l->line == BBC_LINES - 1 || added - GET(taken) >= WAKE_AT) _Wake();
 }
 
-bool KEEPINRAM(VIDReady)(void) { return GET(taken) == GET(added); }
+/**
+ * @return     true if all of it is drawn. If not, make sure that it is being : a frame with no last line, such as one that is
+ *             cut short when the 6845 is set up, leaves a few lines that nothing else would wake the task for.
+ */
+bool KEEPINRAM(VIDReady)(void) {
+    if (GET(taken) == GET(added)) return true;
+    _Wake();
+    return false;
+}
 
 /**
  * @brief      Wait until everything queued is drawn, as the frame buffer is wanted.
