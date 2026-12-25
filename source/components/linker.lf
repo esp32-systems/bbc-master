@@ -18,3 +18,15 @@
 archive: libesp_system.a
 entries:
     clk (noflash)
+
+#
+#       The two CPUs' jump tables, and tables of cycles, are read for every instruction, so they are in
+#       internal RAM. The 6502's code isn't : there is only room for one, and the cache does well enough.
+#
+[mapping:bbc_cpu]
+archive: libcomponents.a
+entries:
+    m65_state (noflash_data)
+    c02_state (noflash_data)
+    bbc_memory (noflash_data)
+    bbc_6502 (noflash_data)

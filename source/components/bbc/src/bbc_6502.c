@@ -21,14 +21,18 @@ M65STATE cpu6502;
 //
 #define IS_MOS(pc)      (((pc) & 0xE000) == 0xC000 || (((pc) & 0xF000) == 0xA000 && (bbcMemory.romsel & 0x80)))
 
+static __attribute__((noinline)) uint8_t KEEPINRAM(_ReadChip)(uint16_t a,int left) { return BBCReadChip(a,left + AFTER); }
+static __attribute__((noinline)) void KEEPINRAM(_WriteChip)(uint16_t a,uint8_t d,int left) { BBCWriteChip(a,d,left + AFTER); }
+
+#define M65_PLACE(f)            f                                                   // Not in internal RAM : the other CPU fills it.
 #define M65_CPU                 cpu6502
 #define M65_NAME(n)             CPU##n##6502
 #define M65_FETCH(a)            (bbcFetchPage[((uint16_t)(a)) >> 8][(a) & 0xFF])
 #define M65_READ(a,left)        ({ const uint16_t _a = (a);const uint8_t *_p = bbcReadPage[IS_MOS(pc)][_a >> 8];uint8_t _v; \
-                                   if (__builtin_expect(_p == NULL,0)) { _v = BBCReadChip(_a,(left) + AFTER);opCycles += bbcSlow; } \
+                                   if (__builtin_expect(_p == NULL,0)) { _v = _ReadChip(_a,left);opCycles += bbcSlow; } \
                                    else _v = _p[_a & 0xFF];                                                             \
                                    _v; })
 #define M65_WRITE(a,d,left)     ({ const uint16_t _a = (a);const uint8_t _d = (d);uint8_t *_p = bbcWritePage[IS_MOS(pc)][_a >> 8]; \
-                                   if (__builtin_expect(_p == NULL,0)) { BBCWriteChip(_a,_d,(left) + AFTER);opCycles += bbcSlow; } \
+                                   if (__builtin_expect(_p == NULL,0)) { _WriteChip(_a,_d,left);opCycles += bbcSlow; } \
                                    else _p[_a & 0xFF] = _d; })
 #include "m65_execute.h"

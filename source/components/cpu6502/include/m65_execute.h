@@ -41,6 +41,9 @@
 #ifndef KEEPINRAM
 #define KEEPINRAM(f)        f
 #endif
+#ifndef M65_PLACE                                                                   // Where its code goes, on the board
+#define M65_PLACE(f)        KEEPINRAM(f)
+#endif
 
 #define UNSTABLE        (0xEE)                                                      // ANE and LXA's constant
 
@@ -218,7 +221,7 @@ void M65_NAME(Reset)(void) {
  *
  * @return     The cycles actually run.
  */
-__attribute__((optimize("jump-tables","tree-switch-conversion"))) KEEPINRAM(int M65_NAME(Execute)(int cycles)) {
+__attribute__((optimize("jump-tables","tree-switch-conversion"))) M65_PLACE(int M65_NAME(Execute)(int cycles)) {
     const int requested = cycles;
     uint32_t a = M65_CPU.a,x = M65_CPU.x,y = M65_CPU.y,s = M65_CPU.s;
     uint32_t pc = M65_CPU.pc;
@@ -463,6 +466,7 @@ __attribute__((optimize("jump-tables","tree-switch-conversion"))) KEEPINRAM(int 
 #undef INTERRUPT
 #undef M65_CPU
 #undef M65_NAME
+#undef M65_PLACE
 #undef M65_READ
 #undef M65_WRITE
 #undef M65_FETCH
