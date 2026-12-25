@@ -39,5 +39,6 @@ A BBC Master 128, for the Olimex ESP32-P4-PC, Linux and Windows, by `/aux/system
 
 | Question | What was done meanwhile |
 | --- | --- |
-| The ROMs : which will there be ? | The framework doesn't need them |
+| View, ViewSheet and the real `mos320.ic24` haven't been found | One made from separate ROMs is used : `../roms.md` |
+| Mode 7's characters (`saa5050`) haven't been found | Mode 7 is drawn with characters of our own, if they don't turn up |
 | The second processor (Tube) | Left out until the rest works |

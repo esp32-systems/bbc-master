@@ -7,6 +7,7 @@ For whoever picks this up. Read it first, then `plans.md`.
 - `source/components/control` and `source/scripts/control.py` are still the Atari's, and aren't built. They are to be changed when there is a machine.
 - `source/components/cpu65c02/debugger` is still the X16's, and isn't built either.
 - It has only a local repository.
+- The ROMs are in `build/roms/bbc`, all but the teletext characters : `../roms.md`. The programs are in the owner's `~/Downloads/Acorn_BBC_TOSEC_2012_04_23.zip`.
 
 ## The rules
 
