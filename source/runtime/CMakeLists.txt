@@ -51,7 +51,7 @@ add_compile_options(-Wall -Wno-unused-variable -Wno-unused-function -Werror -Wno
 include_directories(include)
 set(LIBDIR ${ROOTDIR}/components)
 include_directories(${LIBDIR}/include)
-foreach(part common display usb keyboard hid sound storage roms network cpu65c02 via sn76489 crtc vidproc wd1793 bbc control)
+foreach(part common display usb keyboard hid sound storage roms network cpu65c02 cpu6502 via sn76489 crtc vidproc wd1793 bbc control)
     include_directories(${LIBDIR}/${part}/include)
 endforeach()
 
@@ -97,6 +97,7 @@ file(GLOB_RECURSE SHARED_LIB
     "${LIBDIR}/via/src/*.c"
     "${LIBDIR}/sn76489/src/*.c"
     "${LIBDIR}/crtc/src/*.c"
+    "${LIBDIR}/cpu6502/src/*.c"
     "${LIBDIR}/control/src/*.c"
     "${LIBDIR}/wd1793/src/*.c"
     "${LIBDIR}/vidproc/src/*.c"

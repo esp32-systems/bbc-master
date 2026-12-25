@@ -2,7 +2,7 @@
 // *******************************************************************************************
 //
 //      Name :      main.c
-//      Purpose :   The BBC Master emulator, on the board and on the PC.
+//      Purpose :   The BBC Micro emulator, on the board and on the PC.
 //      Date :      25th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
@@ -11,6 +11,7 @@
 //
 //      In the runtime, these options can be given (help.txt has them too) :
 //
+//          -model <name>       master, b or b+
 //          -load <file>        A disk from the PC : .ssd, .dsd, .adf or .adl. It starts itself, if it can
 //          -a -b <path>        A disk on the storage, in drive 0 or 1
 //          -speed <n>          Run at n times the speed, 1-16 ; 0 is flat out
@@ -28,12 +29,17 @@
 #include "input.h"
 #include "menu.h"
 #include <string.h>
+#include <strings.h>
 #include <stdlib.h>
 
 #define FLAT_OUT_US     (14000)
 #define MOST_LOADED     (1024 * 1024)
 
-static ROMFILE roms[BBC_ROMS + 1] = { { "mos320.ic24",0x20000 },{ "saa5050",960 },{ NULL } }; // In BBCROM's order
+static ROMFILE roms[BBC_ROMS + 1] = {                                               // In BBCROM's order. Which are needed depends on the model
+    { "saa5050",960 },{ "mos320.ic24",0x20000,true },{ "os12.rom",0x4000,true },{ "basic2.rom",0x4000,true },{ "bpos2.ic71",0x8000,true },
+    { "ddfs223.rom",0x4000,true },{ NULL }
+};
+static bool isModelAsked = false;                                                   // With -model
 
 static bool _SavePicture(const char *name) {
     FILE *f = fopen(name,"wb");
@@ -61,6 +67,36 @@ static bool _Load(const char *file) {
     return ok;
 }
 
+/**
+ * @brief      Only the ROMs of the model that is chosen have to be there. If they aren't, use a model that has its own, unless this
+ *             one was asked for. If there is none, wait for them.
+ *
+ * @return     false : they aren't coming.
+ */
+static bool _CheckROMs(void) {
+    const char *missing = BBCMissingROMs(BBCGetModel());
+    if (missing[0] == '\0') return true;
+    for (int i = 0;i < MODELS && !isModelAsked;i++) {
+        if (BBCMissingROMs(i)[0] != '\0') continue;
+        LOG("There are no ROMs for the %s, so it is the %s",BBCModelName(BBCGetModel()),BBCModelName(i));
+        BBCSetModel(i);
+        return true;
+    }
+    missing = BBCMissingROMs(BBCGetModel());
+    for (int i = 0;i < BBC_ROMS;i++) if (strstr(missing,roms[i].name) != NULL) roms[i].isOptional = false;
+    CTLSetWaiting(true);
+    if (!ROMLoad("bbc",roms,CTLUpdate)) return false;
+    BBCSetROMs(roms);
+    CTLSetWaiting(false);
+    return true;
+}
+
+static void _SetModel(const char *name) {
+    static const char *names[MODELS] = { "master","b","b+" };
+    for (int i = 0;i < MODELS;i++) if (strcasecmp(name,names[i]) == 0) { BBCSetModel(i);isModelAsked = true;return; }
+    LOG("There is no %s : it can be master, b or b+",name);
+}
+
 int MAINPROGRAM(void) {
     uint32_t wanted = 0;
     const char *picture = NULL,*dump = NULL,*text = NULL;
@@ -79,6 +115,7 @@ int MAINPROGRAM(void) {
     bool startsDisk = false;
     for (int i = 0;i + 1 < COMArgumentCount();i++) {
         const char *option = COMArgument(i),*value = COMArgument(i + 1);
+        if (strcmp(option,"-model") == 0) _SetModel(value);
         if (strcmp(option,"-speed") == 0) BBCSetSpeed(atoi(value));
         if (strcmp(option,"-frames") == 0) wanted = atoi(value);
         if (strcmp(option,"-screenshot") == 0) picture = value;
@@ -88,6 +125,7 @@ int MAINPROGRAM(void) {
         if (strcmp(option,"-load") == 0) { if (!_Load(value)) { LOG("%s can't be loaded",value);return 1; }startsDisk = true; }
         if (strcmp(option,"-samples") == 0) { samples = fopen(value,"wb");PSGSetTap(_SaveSample); }
     }
+    if (!_CheckROMs()) return 1;
     if (startsDisk) INPStartDisk(); else INPRestart();
     if (text != NULL) INPTypeWhenReady(text);
     const BBCSTATISTICS *s = BBCGetStatistics();

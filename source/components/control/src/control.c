@@ -29,14 +29,16 @@
 //      DELETE <file>               Delete a file, or an empty directory
 //      RENAME <old> <new>
 //      MKDIR <dir>
-//      REGS                        OK then the 65C12's A X Y S P PC
+//      REGS                        OK then the CPU's A X Y S P PC
 //      SETREG <reg> <value>        One of them
 //      PEEK <address> <n>          OK <data> : up to 4096 bytes, as the 6502 sees them now, but not the chips
 //      POKE <address> <data>
 //      CHIPS                       OK <data> : the 6845's 18 registers, ROMSEL, ACCCON, the system VIA's latch, and the 1770's
 //                                  status, command, track and sector
 //      BREAK                       Press BREAK
-//      RESET [<n>]                 Turn it off and on. 1 holds SHIFT, to start the disk in drive 0
+//      RESET [<n> [<model>]]       OK <model> : turn it off and on. n is 1 to hold SHIFT, to start the disk in drive 0. The model is 0
+//                                  a Master, 1 a B, 2 a B+
+//      JOYSTICK <n> <bits>         Hold a joystick, 1 or 2 : 1 up, 2 down, 4 left, 8 right, 10 fire ; 0 lets go
 //      TYPE <text>                 Type it
 //      DISK <drive> [<name>]       OK <name> : what is in a drive (0 or 1), or put one in, or - for none
 //      PAUSE, RESUME               Stop and start the BBC
@@ -267,15 +269,17 @@ static void _Rename(void) {
 // *******************************************************************************************
 
 static void _Registers(void) {
-    const uint8_t values[] = { c02.a,c02.x,c02.y,c02.s,c02.p };
+    const CPUREGISTERS *r = CPUGetRegisters();
+    const uint8_t values[] = { *r->a,*r->x,*r->y,*r->s,*r->p };
     _Reply("OK");
     for (int i = 0;i < 5;i++) _AddText(" %02X",values[i]);
-    _AddText(" %04X",c02.pc);
+    _AddText(" %04X",*r->pc);
 }
 
 static void _SetRegister(void) {
-    static const struct { const char *name;uint8_t *value; } bytes[] = {
-        { "A",&c02.a },{ "X",&c02.x },{ "Y",&c02.y },{ "S",&c02.s },{ "P",&c02.p }
+    const CPUREGISTERS *now = CPUGetRegisters();
+    const struct { const char *name;uint8_t *value; } bytes[] = {
+        { "A",now->a },{ "X",now->x },{ "Y",now->y },{ "S",now->s },{ "P",now->p }
     };
     uint32_t value;
     if (argumentCount < 3 || !_Number(2,&value)) { _Error("arguments",0);return; }
@@ -283,7 +287,7 @@ static void _SetRegister(void) {
     for (char *p = r;*p != '\0';p++) *p = toupper(*p);
     bool found = false;
     for (int i = 0;i < 5;i++) if (strcmp(r,bytes[i].name) == 0) { *bytes[i].value = value;found = true; }
-    if (strcmp(r,"PC") == 0) { c02.pc = value;found = true; }
+    if (strcmp(r,"PC") == 0) { *now->pc = value;found = true; }
     if (found) _Reply("OK"); else _Error("register",0);
 }
 
@@ -371,9 +375,20 @@ static void _Run(void) {
 }
 
 static void _Reset(void) {
-    uint32_t start;
+    uint32_t start,model;
+    if (_Number(2,&model)) {
+        if (model >= MODELS || BBCMissingROMs(model)[0] != '\0') { _Error("it has no ROMs",0);return; }
+        BBCSetModel(model);
+    }
     BBCReset();
     if (_Number(1,&start) && start != 0) KEYHoldShift(BOOT_FRAMES);
+    _Reply("OK");_AddText(" %X",BBCGetModel());
+}
+
+static void _Joystick(void) {
+    uint32_t n,bits;
+    if (!_Number(1,&n) || !_Number(2,&bits) || n < 1 || n > 2 || bits > 0x1F) { _Error("arguments",0);return; }
+    BBCHoldStick(n - 1,bits);
     _Reply("OK");
 }
 
@@ -492,6 +507,7 @@ static void _Execute(void) {
     else if (strcmp(word,"TYPE") == 0) _Type();
     else if (strcmp(word,"BREAK") == 0) { BBCPressBreak();_Reply("OK"); }
     else if (strcmp(word,"RESET") == 0) _Reset();
+    else if (strcmp(word,"JOYSTICK") == 0) _Joystick();
     else if (strcmp(word,"DISK") == 0) _Disk();
     else if (strcmp(word,"CHIPS") == 0) _Chips();
     else if (strcmp(word,"PAUSE") == 0) { BBCPause(true);BBCDrawNextFrame();_Reply("OK"); }

@@ -1,4 +1,5 @@
 Options :
+  -model <name>    master, b or b+
   -load <file>     a disk from the PC (.ssd .dsd .adf .adl), and start it
   -a -b <path>     a disk on the storage, in drive 0 or 1
   -speed <n>       run at n times the speed, 1-16 ; 0 is flat out

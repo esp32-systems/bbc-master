@@ -26,13 +26,16 @@
 #define BBC_DRIVES      (2)
 #define BBC_SETTINGS    (50)
 
-typedef enum { ROM_MASTER,ROM_FONT,BBC_ROMS } BBCROM;                               // In the order that BBCSetROMs() has them
+typedef enum { MODEL_MASTER,MODEL_B,MODEL_BPLUS,MODELS } BBCMODEL;
+typedef enum { ROM_FONT,ROM_MASTER,ROM_B_MOS,ROM_B_BASIC,ROM_BPLUS,ROM_DFS,BBC_ROMS } BBCROM;                               // In the order that BBCSetROMs() has them
 
 typedef struct {
     CRTC crtc;
     VIDPROC ula;
     VIA system,user;
     FDC fdc;
+    int model;                                                                      // What it is now. BBCGetModel() is what it will be
+    struct { uint8_t control;uint16_t value;int64_t done; } adc;                    // The joysticks' converter (uPD7002)
     uint8_t latch;                                                                  // The system VIA's eight outputs (IC32)
     uint8_t clock[64],clockAt;                                                      // The 146818 : ten of time, four of control, then 50 of settings
 } BBC;
@@ -44,6 +47,12 @@ typedef struct { uint64_t cycles,busy;uint32_t frames,drawn; } BBCSTATISTICS;
 
 bool BBCInitialise(void);
 void BBCSetROMs(const ROMFILE *roms);
+void BBCSetModel(int model);                                                        // From the next reset
+int BBCGetModel(void);
+const char *BBCModelName(int model);
+const char *BBCMissingROMs(int model);                                              // The files that it can't start without, or ""
+void BBCSetStick(int n,int x,int y,bool isPressed);                                 // A joystick : -1 to 1, right and down
+void BBCHoldStick(int n,int bits);                                                  // 1 up, 2 down, 4 left, 8 right, 16 fire, as well as the real one
 void BBCReset(void);                                                                // Turn it off, and on
 void BBCPressBreak(void);
 void BBCSetSettings(const uint8_t *from,int count);                                 // What *CONFIGURE changes, which its battery keeps

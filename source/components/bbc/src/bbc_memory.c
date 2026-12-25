@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include "common_module.h"
 #include "bbc_machine.h"
+#include "bbc_memory_local.h"
 #ifndef RUNTIME
 #include "esp_heap_caps.h"
 #endif
@@ -32,16 +33,19 @@
 #define CHIPS_END       (0xFF)
 
 #define SEL_PRIVATE     (0x80)                                                      // ROMSEL
+#define BPLUS_SHADOW    (0x80)                                                      // The B+'s ACCCON : show the shadow screen, and its MOS uses it
+#define ACC_SHOWN       (0x01)
 #define ACC_MOS_SHADOW  (0x02)                                                      // ACCCON
 #define ACC_SHADOW      (0x04)
 #define ACC_PRIVATE     (0x08)
 
 BBCMEMORY bbcMemory;
-static const uint8_t *readPage[2][PAGES];                                           // 1 : for the MOS's screen code
-static uint8_t *writePage[2][PAGES];
-static const uint8_t *fetchPage[PAGES];
+const uint8_t *bbcReadPage[2][256];                                                 // 1 : for the MOS's screen code
+uint8_t *bbcWritePage[2][256];
+const uint8_t *bbcFetchPage[256];
 static uint8_t nowhere[PAGES],nothing[PAGES];
-static const uint8_t *rom;
+static const uint8_t *mos,*banks[16];
+static int model;
 
 bool MEMInitialise(void) {
     memset(nothing,0xFF,sizeof(nothing));
@@ -54,43 +58,45 @@ bool MEMInitialise(void) {
     return bbcMemory.ram != NULL;
 }
 
-static void _Set(int set,int page,const uint8_t *read,uint8_t *write) { readPage[set][page] = read;writePage[set][page] = write; }
+static void _Set(int set,int page,const uint8_t *read,uint8_t *write) { bbcReadPage[set][page] = read;bbcWritePage[set][page] = write; }
 
 static void _MapScreen(void) {
-    const uint8_t a = bbcMemory.acccon;
+    const uint8_t b = bbcMemory.acccon;
+    const uint8_t a = (model == MODEL_MASTER) ? b : (model == MODEL_BPLUS && (b & BPLUS_SHADOW)) ? ACC_MOS_SHADOW | ACC_SHOWN : 0; // As the Master would have it
+    bbcMemory.isShadowShown = a & ACC_SHOWN;
     for (int p = SCREEN;p < SIDEWAYS;p++) {
         uint8_t *mainRAM = bbcMemory.ram + p * 256,*shadow = mainRAM + BBC_SHADOW;
         uint8_t *all = (a & ACC_SHADOW) ? shadow : mainRAM,*screen = (a & ACC_MOS_SHADOW) ? shadow : all;
         _Set(0,p,all,all);
         _Set(1,p,screen,screen);
-        fetchPage[p] = all;
+        bbcFetchPage[p] = all;
     }
 }
 
 static void _MapSideways(void) {
-    const int bank = bbcMemory.romsel & 15;
+    const int bank = bbcMemory.romsel & 15,privatePages = (model == MODEL_MASTER) ? 16 : (model == MODEL_BPLUS) ? 48 : 0;
     for (int s = 0;s < 2;s++) {
         for (int p = SIDEWAYS;p < MOS;p++) {
             const int at = (p - SIDEWAYS) * 256;
             uint8_t *ram = NULL;
             const uint8_t *read = nothing;
-            if ((bbcMemory.romsel & SEL_PRIVATE) && p < SIDEWAYS + 16) ram = bbcMemory.ram + BBC_PRIVATE + at;
-            else if (bank >= 4 && bank < 8) ram = bbcMemory.ram + BBC_SIDEWAYS + (bank - 4) * 0x4000 + at;
-            else if (bank > 8) read = rom + (bank - 8) * 0x4000 + at;
+            if ((bbcMemory.romsel & SEL_PRIVATE) && p < SIDEWAYS + privatePages) ram = bbcMemory.ram + BBC_PRIVATE + at;
+            else if (model == MODEL_MASTER && bank >= 4 && bank < 8) ram = bbcMemory.ram + BBC_SIDEWAYS + (bank - 4) * 0x4000 + at;
+            else if (banks[bank] != NULL) read = banks[bank] + at;
             _Set(s,p,ram ? ram : read,ram ? ram : nowhere);
-            fetchPage[p] = readPage[s][p];
+            bbcFetchPage[p] = bbcReadPage[s][p];
         }
     }
 }
 
 static void _MapMOS(void) {
-    const bool isPrivate = bbcMemory.acccon & ACC_PRIVATE;
+    const bool isPrivate = model == MODEL_MASTER && (bbcMemory.acccon & ACC_PRIVATE);
     for (int s = 0;s < 2;s++) {
         for (int p = MOS;p < PAGES;p++) {
-            const uint8_t *read = rom + (p - MOS) * 256;
+            const uint8_t *read = mos + (p - MOS) * 256;
             uint8_t *write = nowhere;
             if (isPrivate && p < MOS_PRIVATE_END) read = write = bbcMemory.ram + BBC_PRIVATE + 0x1000 + (p - MOS) * 256;
-            fetchPage[p] = read;
+            bbcFetchPage[p] = read;
             if (p >= CHIPS && p < CHIPS_END) { read = NULL;write = NULL; }
             _Set(s,p,read,write);
         }
@@ -102,22 +108,23 @@ void KEEPINRAM(MEMSetROMSEL)(uint8_t d) { if (d != bbcMemory.romsel) { bbcMemory
 void KEEPINRAM(MEMSetACCCON)(uint8_t d) {
     const uint8_t changed = bbcMemory.acccon ^ d;
     bbcMemory.acccon = d;
-    if (changed & (ACC_SHADOW | ACC_MOS_SHADOW)) _MapScreen();
+    if (changed & (BPLUS_SHADOW | ACC_SHOWN | ACC_SHADOW | ACC_MOS_SHADOW)) _MapScreen();
     if (changed & ACC_PRIVATE) _MapMOS();
 }
 
-void MEMReset(const uint8_t *image) {
-    rom = image;
+void MEMReset(int which,const uint8_t *theMOS,const uint8_t *const theBanks[16]) {
+    model = which;mos = theMOS;
+    memcpy(banks,theBanks,sizeof(banks));
     memset(bbcMemory.ram,0,BBC_RAM);
     bbcMemory.romsel = bbcMemory.acccon = 0;
     for (int s = 0;s < 2;s++) for (int p = 0;p < SCREEN;p++) _Set(s,p,bbcMemory.ram + p * 256,bbcMemory.ram + p * 256);
-    for (int p = 0;p < SCREEN;p++) fetchPage[p] = bbcMemory.ram + p * 256;
+    for (int p = 0;p < SCREEN;p++) bbcFetchPage[p] = bbcMemory.ram + p * 256;
     _MapScreen();_MapSideways();_MapMOS();
 }
 
-uint8_t MEMPeek(uint16_t a) { return fetchPage[a >> 8][a & 0xFF]; }
+uint8_t MEMPeek(uint16_t a) { return bbcFetchPage[a >> 8][a & 0xFF]; }
 
-void MEMPoke(uint16_t a,uint8_t d) { uint8_t *p = writePage[0][a >> 8];if (p != NULL) p[a & 0xFF] = d; }
+void MEMPoke(uint16_t a,uint8_t d) { uint8_t *p = bbcWritePage[0][a >> 8];if (p != NULL) p[a & 0xFF] = d; }
 
 // *******************************************************************************************
 //
@@ -132,12 +139,29 @@ void MEMPoke(uint16_t a,uint8_t d) { uint8_t *p = writePage[0][a >> 8];if (p != 
 //
 #define C02_READ(a)             MEMPeek(a)
 #define C02_WRITE(a,d)          { }
-#define C02_FETCH(a)            (fetchPage[((uint16_t)(a)) >> 8][(a) & 0xFF])
-#define C02_READ_AT(a,left)     ({ const uint16_t _a = (a);const uint8_t *_p = readPage[IS_MOS(pc)][_a >> 8];uint8_t _v; \
+#define C02_FETCH(a)            (bbcFetchPage[((uint16_t)(a)) >> 8][(a) & 0xFF])
+#define C02_READ_AT(a,left)     ({ const uint16_t _a = (a);const uint8_t *_p = bbcReadPage[IS_MOS(pc)][_a >> 8];uint8_t _v; \
                                    if (__builtin_expect(_p == NULL,0)) { _v = BBCReadChip(_a,left);left -= bbcSlow; }   \
                                    else _v = _p[_a & 0xFF];                                                             \
                                    _v; })
-#define C02_WRITE_AT(a,d,left)  ({ const uint16_t _a = (a);const uint8_t _d = (d);uint8_t *_p = writePage[IS_MOS(pc)][_a >> 8]; \
+#define C02_WRITE_AT(a,d,left)  ({ const uint16_t _a = (a);const uint8_t _d = (d);uint8_t *_p = bbcWritePage[IS_MOS(pc)][_a >> 8]; \
                                    if (__builtin_expect(_p == NULL,0)) { BBCWriteChip(_a,_d,left);left -= bbcSlow; }    \
                                    else _p[_a & 0xFF] = _d; })
 #include "c02_execute.h"
+
+// *******************************************************************************************
+//
+//                                      Which processor
+//
+// *******************************************************************************************
+
+void CPUReset(void) { if (model == MODEL_MASTER) C02Reset(); else CPUReset6502(); }
+int KEEPINRAM(CPUExecute)(int cycles) { return (model == MODEL_MASTER) ? C02Execute(cycles) : CPUExecute6502(cycles); }
+void KEEPINRAM(CPUSetIRQ)(bool asserted) { if (model == MODEL_MASTER) C02SetIRQ(asserted); else M65SetIRQ(&cpu6502,asserted); }
+void KEEPINRAM(CPUNMI)(void) { if (model == MODEL_MASTER) C02NMI(); else M65NMI(&cpu6502); }
+void KEEPINRAM(CPUStop)(void) { if (model == MODEL_MASTER) C02StopExecution(); else M65Stop(&cpu6502); }
+
+const CPUREGISTERS *CPUGetRegisters(void) {
+    static const CPUREGISTERS master = { &c02.a,&c02.x,&c02.y,&c02.s,&c02.p,&c02.pc },others = { &cpu6502.a,&cpu6502.x,&cpu6502.y,&cpu6502.s,&cpu6502.p,&cpu6502.pc };
+    return (model == MODEL_MASTER) ? &master : &others;
+}

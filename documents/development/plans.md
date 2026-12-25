@@ -29,9 +29,9 @@ A BBC Master 128, for the Olimex ESP32-P4-PC, Linux and Windows, by `/aux/system
 - [x] 7. The menu and settings
 - [x] 8. Sound
 - [ ] 9. Changes in the middle of a picture, which Elite and many others depend on
-- [ ] 10. Joysticks, the clock and its settings
+- [x] 10. Joysticks, the clock and its settings
 - [ ] 11. Turbo
-- [ ] 12. The Model B and B+
+- [x] 12. The Model B and B+
 - [ ] 13. Tapes (`.uef`)
 - [ ] 14. Real programs, compared with MAME, and what that finds put right
 - [ ] 15. The rest of the documents, and version 1.0

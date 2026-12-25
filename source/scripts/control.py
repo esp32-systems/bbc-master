@@ -234,6 +234,8 @@ class Storage:
 
 FRAME_RATE = 2000000 / (312 * 128)                                              # 50.08 frames a second
 
+MODELS = [ "master","b","b+" ]                                                  # bbc_machine.h's order
+JOYSTICK = { "up":1,"down":2,"left":4,"right":8,"fire":16 }
 REGISTERS = ["A","X","Y","S","P","PC"]
 
 #
@@ -446,7 +448,10 @@ def Main():
   mkdir <dir>                   make a directory
   roms [local dir]              put the ROMs in /roms/bbc (from build/roms/bbc)
 
-  reset [disk]                  turn it off and on, perhaps holding SHIFT to start the disk
+  reset [master | b | b+] [disk]   turn it off and on, perhaps as another, perhaps holding SHIFT to
+                                start the disk
+  joy <1 or 2> <moves> ...      move a joystick : up down left right fire, one after another. Those
+                                joined with + go together (left+fire)
   break                         press BREAK
   sound                         what was played in the last 10ms
   disk [drive] [name | -]       what is in the drives (0 and 1), or change it (- for nothing)
@@ -457,8 +462,8 @@ def Main():
   status                        paused or not, and the frame count
   network                       its state, and its address
 
-  regs [reg=value ...]          show the 65C12's registers, or change them (A X Y S P PC)
-  peek <address> [count]        show memory, as the 65C12 sees it, but not the chips
+  regs [reg=value ...]          show the CPU's registers, or change them (A X Y S P PC)
+  peek <address> [count]        show memory, as the CPU sees it, but not the chips
   poke <address> <byte> ...     change memory
   chips                         the 6845's registers, and some of the others
   type <text>                   type it ; \\n is RETURN
@@ -536,8 +541,18 @@ def Run(link,words,args):
         Need(words,1,1,"mkdir <dir>")
         storage.MakeDirectory(words[0])
     elif command == "reset":
-        Need(words,0,1,"reset [disk]")
-        link.Command("RESET",*[ "1" for w in words ])
+        Need(words,0,2,"reset [master | b | b+] [disk]")
+        model = [ MODELS.index(w.lower()) for w in words if w.lower() in MODELS ]
+        if any(w.lower() not in MODELS + [ "disk" ] for w in words): raise ControlError("usage : reset [master | b | b+] [disk]")
+        link.Command("RESET","1" if "disk" in words else "0",*[ str(m) for m in model ])
+    elif command == "joy":
+        Need(words,2,99,"joy <1 or 2> <moves> ...")
+        for move in words[1:]:
+            if any(n not in JOYSTICK for n in move.lower().split("+")): raise ControlError("The moves are " + " ".join(JOYSTICK))
+            link.Command("JOYSTICK",words[0],"{0:X}".format(sum(JOYSTICK[n] for n in move.lower().split("+"))))
+            time.sleep(0.3)
+            link.Command("JOYSTICK",words[0],"0")
+            time.sleep(0.1)
     elif command == "break":
         Need(words,0,0,"break")
         link.Command("BREAK")

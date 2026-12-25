@@ -153,8 +153,25 @@ static void _ChangeVolume(int direction) { SETSetVolume((SETGetVolume() / 10 * 1
 static void _Browse(int what);
 static void _BrowseA(void) { _Browse(0); }
 static void _BrowseB(void) { _Browse(1); }
+static void _Model(char *buffer,int size) { snprintf(buffer,size,"%s",BBCModelName(BBCGetModel())); }
+
+/**
+ * @brief      Go on to the next model that has its ROMs, and say if one was passed over.
+ */
+static void _ChangeModel(int direction) {
+    int model = BBCGetModel(),without = -1;
+    do {
+        model = (model + direction + MODELS) % MODELS;
+        if (BBCMissingROMs(model)[0] == '\0') break;
+        if (without < 0) without = model;
+    } while (model != BBCGetModel());
+    BBCSetModel(model);
+    if (without >= 0) _Say("%s needs %s",BBCModelName(without),BBCMissingROMs(without)); else _Say("Restart it now");
+}
+
 static const ITEM items[] = {
     { "Restart",NULL,NULL,_Reset },
+    { "Model",_Model,_ChangeModel,NULL },
     { "BREAK",NULL,NULL,_Break },
     { NULL,NULL,NULL,NULL },
     { "Drive 0",_DiskA,NULL,_BrowseA },
@@ -285,7 +302,7 @@ static void _DrawCharacter(uint8_t *fb,int column,int row,uint8_t c,uint32_t ink
  */
 static void _Draw(void) {
     static const char *titles[] = { "Drive 0","Drive 1" };
-    const char *title = browsing ? titles[browsingFor] : "BBC Master";
+    const char *title = browsing ? titles[browsingFor] : "BBC Micro";
     memset(text,' ',sizeof(text));
     for (int row = 0;row < ROWS;row++) text[row][COLUMNS] = '\0';
     _Print(0,(COLUMNS - (int)strlen(title)) / 2,title);

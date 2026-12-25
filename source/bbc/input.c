@@ -59,5 +59,10 @@ void INPFrame(void) {
 }
 
 void INPUpdate(void) {
+    for (int i = 0;i < 2;i++) {
+        const HIDGAMEPAD *p = HIDReadGamepad(i);
+        const bool isIn = p != NULL && p->connected;
+        BBCSetStick(i,isIn ? (p->dx > 0) - (p->dx < 0) : 0,isIn ? (p->dy > 0) - (p->dy < 0) : 0,isIn && (p->a || p->b || p->x || p->y));
+    }
     if (resetWanted) { resetWanted = false;INPRestart(); }
 }

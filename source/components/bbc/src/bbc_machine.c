@@ -9,13 +9,15 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      It is run a line at a time, in cycles of 2MHz. In a line, the 65C12 is run up to the next time a VIA could interrupt.
+//      It is run a line at a time, in cycles of 2MHz. In a line, the CPU is run up to the next time a VIA could interrupt.
 //      The picture is drawn as far as it has got whenever the video ULA or 6845 is written to, and at the end of the line.
 //
 //      A frame is from one vertical sync to the next, wherever the 6845 has put it.
 //
 
 #include <string.h>
+#include <stdio.h>
+#include <time.h>
 #include "common_module.h"
 #include "bbc_machine.h"
 #include "psg_module.h"
@@ -32,7 +34,8 @@ enum { LATCH_SOUND,LATCH_CLOCK_READ,LATCH_CLOCK_DATA,LATCH_KEYBOARD,LATCH_SIZE_0
 #define CLOCK_SELECT    (0x40)                                                      // The system VIA's port B
 #define CLOCK_ADDRESS   (0x80)
 #define SETTINGS        (14)
-#define NO_BUTTONS      (0x30)
+#define BANK            (0x4000)
+#define IS_MASTER       (bbc.model == MODEL_MASTER)
 
 BBC bbc;
 int bbcSlow = 0;
@@ -72,7 +75,7 @@ static void KEEPINRAM(_DrawTo)(int64_t time) {
     int to = (int)(time - lineStart) / width;
     if (to > c->shown) to = c->shown;
     if (!drawing || drawn >= to) return;
-    const uint8_t *screen = bbcMemory.ram + ((bbcMemory.acccon & 1) ? BBC_SHADOW : 0);
+    const uint8_t *screen = bbcMemory.ram + (bbcMemory.isShadowShown ? BBC_SHADOW : 0);
     const int left = MARGIN + ((c->chars - c->r[2]) * width - SYNC_TO_PICTURE) * ULA_BYTE + (bbc.ula.isTeletext ? 2 * ULA_BYTE * 2 : 0);
     const uint16_t cursor = (c->r[14] << 8) | c->r[15];
     const bool hasCursor = CRTCHasCursor(c),isBlank = !bbc.ula.isTeletext && (c->line & 8);
@@ -95,7 +98,7 @@ static void _DataBus(int64_t t) {
     const uint8_t out = VIAGetPortOutputs(&bbc.system,VIA_PORT_A,t);
     uint8_t in = 0xFF;
     if (!IS_SET(LATCH_KEYBOARD)) in = (out & 0x7F) | (KEYIsDown(out & 0x7F) ? 0x80 : 0);
-    if ((portB & CLOCK_SELECT) && IS_SET(LATCH_CLOCK_READ) && IS_SET(LATCH_CLOCK_DATA)) in = bbc.clock[bbc.clockAt];
+    if (IS_MASTER && (portB & CLOCK_SELECT) && IS_SET(LATCH_CLOCK_READ) && IS_SET(LATCH_CLOCK_DATA)) in = bbc.clock[bbc.clockAt];
     VIASetPortInputs(&bbc.system,VIA_PORT_A,in,t);
     VIASetControlLine(&bbc.system,VIA_CA2,IS_SET(LATCH_KEYBOARD) ? KEYAnyDown(-1) : KEYAnyDown(out & 15),t);
 }
@@ -109,7 +112,7 @@ static void _SystemOutputs(int64_t t) {
     bbc.latch = (b & 8) ? bbc.latch | bit : bbc.latch & ~bit;
     const uint8_t a = VIAGetPortOutputs(&bbc.system,VIA_PORT_A,t);
     if (((was >> LATCH_SOUND) & 1) && !IS_SET(LATCH_SOUND)) PSGWrite(a,t * 4);      // (t is in microseconds.)
-    if (b & CLOCK_SELECT) {
+    if (IS_MASTER && (b & CLOCK_SELECT)) {
         if ((portB & CLOCK_ADDRESS) && !(b & CLOCK_ADDRESS)) bbc.clockAt = a & 63;
         const bool ends = ((was >> LATCH_CLOCK_DATA) & 1) && !IS_SET(LATCH_CLOCK_DATA);
         if (ends && !IS_SET(LATCH_CLOCK_READ) && bbc.clockAt != 12 && bbc.clockAt != 13) bbc.clock[bbc.clockAt] = a;
@@ -124,7 +127,7 @@ static void _SystemOutputs(int64_t t) {
 //
 // *******************************************************************************************
 
-static bool _IsSlow(uint16_t a) { return a < 0xFE20 || (a >= 0xFE40 && a < 0xFE80); }
+static bool _IsSlow(uint16_t a) { return a < 0xFE20 || (a >= 0xFE40 && a < 0xFE80) || (!IS_MASTER && a >= 0xFEC0 && a < 0xFEE0); }
 
 /**
  * @return     When this access is. A slow chip has to wait for its own clock.
@@ -137,7 +140,7 @@ static int64_t _Time(uint16_t a,int left) {
 }
 
 static void _CheckInterrupt(int64_t t) {
-    C02SetIRQ(VIAInterrupt(&bbc.system,t >> 1) || VIAInterrupt(&bbc.user,t >> 1));
+    CPUSetIRQ(VIAInterrupt(&bbc.system,t >> 1) || VIAInterrupt(&bbc.user,t >> 1));
 }
 
 /**
@@ -146,20 +149,85 @@ static void _CheckInterrupt(int64_t t) {
 static void _CheckNMI(void) {
     static bool was = false;
     const bool is = bbc.fdc.request || bbc.fdc.interrupt;
-    if (is && !was) C02NMI();
+    if (is && !was) CPUNMI();
     was = is;
+}
+
+//
+//      The B's and B+'s disk controller and converter are elsewhere. The drive's register has the same things in other bits.
+//
+#define IS_DISK(a)      (IS_MASTER ? (a) >= 0xFE24 && (a) < 0xFE30 : (a) >= 0xFE80 && (a) < 0xFE88)
+#define IS_ADC(a)       (IS_MASTER ? (a) >= 0xFE18 && (a) < 0xFE1C : (a) >= 0xFEC0 && (a) < 0xFEE0)
+#define IS_ROMSEL(a)    ((a) >= 0xFE30 && (a) < 0xFE34)
+#define IS_ACCCON(a)    (bbc.model != MODEL_B && (a) >= 0xFE34 && (a) < 0xFE38)
+
+static uint16_t _DiskAddress(uint16_t a) { return IS_MASTER ? a : (a & 4) ? 0xFE28 | (a & 3) : 0xFE24; }
+
+static uint8_t _DiskControl(uint8_t d) {
+    return IS_MASTER ? d : (d & 3) | ((d & 0x20) ? 0x04 : 0) | ((d & 0x04) ? 0x10 : 0) | ((d & 0x08) ? 0x20 : 0);
+}
+
+// *******************************************************************************************
+//
+//                                        The joysticks
+//
+// *******************************************************************************************
+
+#define ADC_CYCLES      (20000)                                                     // 10ms, for the 12 bits. The quicker one takes 4.
+#define ADC_QUICK       (8000)
+#define ADC_IDLE        (INT64_MAX / 2)
+
+static struct { int8_t x,y;bool isPressed;uint8_t held; } sticks[2];
+
+void BBCSetStick(int n,int x,int y,bool isPressed) { sticks[n].x = x;sticks[n].y = y;sticks[n].isPressed = isPressed; }
+void BBCHoldStick(int n,int bits) { sticks[n].held = bits; }
+
+static void _Buttons(int64_t t) {
+    const bool a = sticks[0].isPressed || (sticks[0].held & 16),b = sticks[1].isPressed || (sticks[1].held & 16);
+    VIASetPortInputs(&bbc.system,VIA_PORT_B,0xCF | (a ? 0 : 0x10) | (b ? 0 : 0x20),t);
+}
+
+/**
+ * @return     A channel, of 16 bits : left and up are the most.
+ */
+static uint16_t _Channel(int n) {
+    const int stick = n >> 1,held = sticks[stick].held;
+    const int v = (n & 1) ? sticks[stick].y + ((held & 2) ? 1 : 0) - ((held & 1) ? 1 : 0) : sticks[stick].x + ((held & 8) ? 1 : 0) - ((held & 4) ? 1 : 0);
+    return (v < 0) ? 0xFFF0 : (v > 0) ? 0 : 0x7FF0;
+}
+
+static void _RunADC(int64_t t) {
+    if (t < bbc.adc.done) return;
+    bbc.adc.done = ADC_IDLE;
+    bbc.adc.value = _Channel(bbc.adc.control & 3);
+    VIASetControlLine(&bbc.system,VIA_CB1,false,t >> 1);
+}
+
+static uint8_t _ReadADC(int reg,int64_t t) {
+    _RunADC(t);
+    if (reg == 1) { VIASetControlLine(&bbc.system,VIA_CB1,true,t >> 1);return bbc.adc.value >> 8; }
+    if (reg == 2) return bbc.adc.value & 0xF0;
+    const bool isBusy = bbc.adc.done != ADC_IDLE;
+    return (bbc.adc.control & 15) | ((bbc.adc.value >> 14) << 4) | (isBusy ? 0x80 : 0x40);
+}
+
+static void _WriteADC(int reg,uint8_t d,int64_t t) {
+    if (reg != 0) return;
+    bbc.adc.control = d;bbc.adc.done = t + ((d & 8) ? ADC_CYCLES : ADC_QUICK);
+    VIASetControlLine(&bbc.system,VIA_CB1,true,t >> 1);
 }
 
 uint8_t KEEPINRAM(BBCReadChip)(uint16_t a,int left) {
     const int64_t t = _Time(a,left);
-    uint8_t d = 0xFF;
-    if (a < 0xFE00) return d;                                                       // FRED and JIM : nothing is there
+    uint8_t d = 0xFE;                                                               // Nothing : the bus still has the address's high byte. No second processor, for one
+    if (a < 0xFE00) return 0xFF;                                                    // FRED and JIM : nothing is there
     if (a < 0xFE08) return CRTCRead(&bbc.crtc,a & 1);
     if (a < 0xFE10) return (a & 1) ? 0 : 0x02;                                      // The serial chip : it can always send
-    if (a >= 0xFE18 && a < 0xFE1C) return ((a & 3) == 0) ? 0x40 : 0x80;             // The converter : done, and in the middle
-    if (a >= 0xFE24 && a < 0xFE30) { d = DSKRead(a,t);_CheckNMI();return d; }
-    if (a >= 0xFE30 && a < 0xFE34) return bbcMemory.romsel;
-    if (a >= 0xFE34 && a < 0xFE38) return bbcMemory.acccon;
+    if (IS_ADC(a)) { d = _ReadADC(a & 3,t);_CheckInterrupt(t);return d; }
+    if (!IS_MASTER && a >= 0xFE80 && a < 0xFE84) return d;                          // This can't be read. The DFS looks.
+    if (IS_DISK(a)) { d = DSKRead(_DiskAddress(a),t);_CheckNMI();return d; }
+    if (IS_ROMSEL(a)) return bbcMemory.romsel;
+    if (IS_ACCCON(a)) return bbcMemory.acccon;
     if (a >= 0xFE40 && a < 0xFE80) {
         VIA *v = (a < 0xFE60) ? &bbc.system : &bbc.user;
         if (v == &bbc.system) _DataBus(t >> 1);
@@ -174,15 +242,16 @@ void KEEPINRAM(BBCWriteChip)(uint16_t a,uint8_t d,int left) {
     if (a < 0xFE00) return;
     if (a < 0xFE08) { _DrawTo(t);CRTCWrite(&bbc.crtc,a & 1,d);return; }
     if (a >= 0xFE20 && a < 0xFE24) { _DrawTo(t);ULAWrite(&bbc.ula,a & 1,d);return; }
-    if (a >= 0xFE24 && a < 0xFE30) { DSKWrite(a,d,t);_CheckNMI();C02StopExecution();return; }
-    if (a >= 0xFE30 && a < 0xFE34) { MEMSetROMSEL(d);return; }
-    if (a >= 0xFE34 && a < 0xFE38) { _DrawTo(t);MEMSetACCCON(d);return; }
+    if (IS_ADC(a)) { _WriteADC(a & 3,d,t);CPUStop();return; }
+    if (IS_DISK(a)) { const uint16_t to = _DiskAddress(a);DSKWrite(to,(to == 0xFE24) ? _DiskControl(d) : d,t);_CheckNMI();CPUStop();return; }
+    if (IS_ROMSEL(a)) { MEMSetROMSEL(d);return; }
+    if (IS_ACCCON(a)) { _DrawTo(t);MEMSetACCCON(d);return; }
     if (a >= 0xFE40 && a < 0xFE80) {
         VIA *v = (a < 0xFE60) ? &bbc.system : &bbc.user;
         VIAWrite(v,a & 15,d,t >> 1);
         if (v == &bbc.system) _SystemOutputs(t >> 1);
         _CheckInterrupt(t);
-        C02StopExecution();                                                         // When it next interrupts may have changed.
+        CPUStop();                                                         // When it next interrupts may have changed.
     }
 }
 
@@ -195,19 +264,36 @@ void KEEPINRAM(BBCWriteChip)(uint16_t a,uint8_t d,int left) {
 static void KEEPINRAM(_RunTo)(int64_t end) {
     while (now < end) {
         FDCRun(&bbc.fdc,now / 2);_CheckNMI();
+        _RunADC(now);
         _CheckInterrupt(now);
         int64_t next = end;
         if (FDCNext(&bbc.fdc) * 2 < next) next = FDCNext(&bbc.fdc) * 2;
+        if (bbc.adc.done < next) next = bbc.adc.done;
         if (next <= now) next = now + 1;
         const uint64_t a = VIACyclesToInterrupt(&bbc.system,now >> 1),b = VIACyclesToInterrupt(&bbc.user,now >> 1);
         const int64_t first = ((now >> 1) + (int64_t)((a < b) ? a : b)) * 2;
         if (first < next) next = (first <= now) ? now + 1 : first;
         sliceEnd = next;running = true;
-        const int done = C02Execute((int)(next - now));
+        const int done = CPUExecute((int)(next - now));
         running = false;
         now += (done > 0) ? done : 1;
         BBCGetStatistics()->cycles += done;
     }
+}
+
+/**
+ * @brief      The Master's clock. It keeps the PC's time, or on the board the network's, when it has it.
+ */
+static void _KeepTime(void) {
+    static int wait = 0;
+    if (!IS_MASTER || wait-- > 0) return;
+    wait = 25;
+    const time_t seconds = time(NULL);
+    struct tm t;
+    localtime_r(&seconds,&t);
+    const int values[10] = { t.tm_sec,-1,t.tm_min,-1,t.tm_hour,-1,t.tm_wday + 1,t.tm_mday,t.tm_mon + 1,t.tm_year % 100 };
+    const bool isBinary = bbc.clock[11] & 4;
+    for (int i = 0;i < 10;i++) if (values[i] >= 0) bbc.clock[i] = isBinary ? values[i] : (values[i] / 10 << 4) | (values[i] % 10);
 }
 
 /**
@@ -217,7 +303,7 @@ static void KEEPINRAM(_RunTo)(int64_t end) {
  */
 void KEEPINRAM(BBCRunFrame)(bool draw) {
     static BBCLINE l;
-    KEYUpdate();_DataBus(now >> 1);DSKUpdate();
+    KEYUpdate();_DataBus(now >> 1);_Buttons(now >> 1);_KeepTime();DSKUpdate();
     CRTC *c = &bbc.crtc;
     for (int line = 0;line < MOST_LINES;line++) {
         CRTCNextLine(c);
@@ -246,7 +332,7 @@ static void _Start(void) {
     VIAReset(&bbc.user,now >> 1);
     DSKReset();
     MEMSetROMSEL(0);MEMSetACCCON(0);
-    C02Reset();
+    CPUReset();
 }
 
 /**
@@ -264,14 +350,65 @@ void BBCSetSettings(const uint8_t *from,int count) {
 
 const uint8_t *BBCGetSettings(void) { return bbc.clock + SETTINGS; }
 
+// *******************************************************************************************
+//
+//                                         The models
+//
+// *******************************************************************************************
+
+static int nextModel = MODEL_MASTER;
+
+void BBCSetModel(int model) { nextModel = model; }
+int BBCGetModel(void) { return nextModel; }
+
+const char *BBCModelName(int model) {
+    static const char *names[MODELS] = { "Master 128","Model B","Model B+" };
+    return names[model];
+}
+
+const char *BBCMissingROMs(int model) {
+    static const int8_t needs[MODELS][3] = { { ROM_MASTER,-1,-1 },{ ROM_B_MOS,ROM_B_BASIC,-1 },{ ROM_BPLUS,-1,-1 } };
+    static char names[64];
+    names[0] = '\0';
+    for (int i = 0;i < 3;i++) {
+        const int r = needs[model][i];
+        if (r >= 0 && roms[r].data == NULL) snprintf(names + strlen(names),sizeof(names) - strlen(names),"%s%s",names[0] ? ", " : "",roms[r].name);
+    }
+    return names;
+}
+
+/**
+ * @brief      Put the ROMs in : the MOS, and those in the 16 banks.
+ */
+static void _MapROMs(void) {
+    const uint8_t *banks[16] = { NULL },*mos = NULL;
+    switch (bbc.model) {
+        case MODEL_MASTER:
+            mos = roms[ROM_MASTER].data;
+            for (int i = 9;i < 16;i++) banks[i] = mos + (i - 8) * BANK;
+            break;
+        case MODEL_B:
+            mos = roms[ROM_B_MOS].data;
+            banks[15] = roms[ROM_B_BASIC].data;banks[14] = roms[ROM_DFS].data;
+            break;
+        case MODEL_BPLUS:
+            mos = roms[ROM_BPLUS].data + BANK;
+            banks[15] = roms[ROM_BPLUS].data;banks[14] = roms[ROM_DFS].data;
+            break;
+    }
+    MEMReset(bbc.model,mos,banks);
+}
+
 void BBCReset(void) {
-    MEMReset(roms[ROM_MASTER].data);
+    bbc.model = nextModel;
+    _MapROMs();
     CRTCReset(&bbc.crtc);
     ULASetFont(&bbc.ula,roms[ROM_FONT].data);ULAReset(&bbc.ula);
     VIAReset(&bbc.system,now >> 1);
-    VIASetPortInputs(&bbc.system,VIA_PORT_B,0xCF | NO_BUTTONS,now >> 1);
+    VIASetPortInputs(&bbc.system,VIA_PORT_B,0xFF,now >> 1);
     if (!hasSettings) BBCSetSettings(settings,sizeof(settings));                    // They are kept when it is turned off.
     PSGReset();
+    bbc.adc.done = ADC_IDLE;
     bbc.clock[13] = 0x80;                                                           // Its battery is good.
     _Start();
     VIDRedraw();

@@ -62,6 +62,7 @@ static const struct {
     int (*get)(void);
     void (*set)(int value);
 } settings[] = {
+    { "model",0,MODELS - 1,BBCGetModel,BBCSetModel },                               // In bbc_machine.h's order
     { "display",50,60,SETGetDisplay,SETSetDisplay },
     { "volume",0,100,SETGetVolume,SETSetVolume }
 };
@@ -82,6 +83,7 @@ void SETKeepSettings(void) {
     static int quiet = 0;
     static uint8_t last[BBC_SETTINGS];
     const uint8_t *now = BBCGetSettings();
+    if (bbc.model != MODEL_MASTER) return;
     if (!isKept) { memcpy(kept,now,sizeof(kept));isKept = true; }
     if (memcmp(last,now,sizeof(last)) != 0) { memcpy(last,now,sizeof(last));quiet = 0;return; }
     if (++quiet != KEEP_AFTER || memcmp(kept,now,sizeof(kept)) == 0) return;
