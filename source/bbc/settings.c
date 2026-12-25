@@ -25,8 +25,10 @@
 #include "storage_module.h"
 
 #ifdef RUNTIME
+#define DIRECTORY       "/"
 #define FILE_NAME       "/bbc.cfg"
 #else
+#define DIRECTORY       "/bbc"
 #define FILE_NAME       "/bbc/bbc.cfg"                                            // The rest of the card is for other things.
 #endif
 #define FILE_SIZE       (1024)                                                      // The most that is read
@@ -142,11 +144,14 @@ bool SETSave(void) {
     for (int i = 0;i < SETTINGS;i++) size += snprintf(data + size,sizeof(data) - size,"%s %d\n",settings[i].name,settings[i].get());
     for (int i = 0;i < BBC_DRIVES;i++)
         if (DSKWhere(i)[0] != '\0') size += snprintf(data + size,sizeof(data) - size,"drive%d %s\n",i,DSKWhere(i));
-    size += snprintf(data + size,sizeof(data) - size,"cmos ");
-    for (int i = 0;i < BBC_SETTINGS;i++) size += snprintf(data + size,sizeof(data) - size,"%02x",BBCGetSettings()[i]);
-    size += snprintf(data + size,sizeof(data) - size,"\n");
+    if (isKept) {                                                                   // Not before it has started : there are none.
+        size += snprintf(data + size,sizeof(data) - size,"cmos ");
+        for (int i = 0;i < BBC_SETTINGS;i++) size += snprintf(data + size,sizeof(data) - size,"%02x",BBCGetSettings()[i]);
+        size += snprintf(data + size,sizeof(data) - size,"\n");
+    }
     if (tryNext) size += snprintf(data + size,sizeof(data) - size,"trydisplay 1\n");
     if (size >= (int)sizeof(data)) return false;
+    if (STGIsAvailable()) FSCreateDirectory(DIRECTORY);                             // A new card hasn't got it.
     int32_t h = STGIsAvailable() ? FSOpenMode(FILE_NAME,FSMODE_WRITE | FSMODE_CREATE) : -1;
     if (h < 0) return false;
     bool ok = FSWrite(h,data,size) == size;

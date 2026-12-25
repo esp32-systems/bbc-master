@@ -2,7 +2,7 @@
 
 For whoever picks this up. Read it first, then `plans.md`.
 
-**On the PC, a Master 128, a Model B and a B+ start, and games run from their disks.** It compiles for the board, but hasn't been run there, so there is no release yet. `../todo.md` has what is left.
+**On the PC, a Master 128, a Model B and a B+ start, and games run from their disks.** It runs on the board, at full speed, but only Castle Quest has been tried there, so there is no release yet. `../todo.md` has what is left.
 
 - `../validation.md` has what was tried. Most games were started, not played, and nobody has listened to the sound.
 - Many games are only for the Model B. If one doesn't start on the Master, try that before looking for a fault.
