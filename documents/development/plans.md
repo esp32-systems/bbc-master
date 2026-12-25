@@ -4,7 +4,7 @@ A BBC Master 128, for the Olimex ESP32-P4-PC, Linux and Windows, by `/aux/system
 
 ## Decided
 
-- It is to be public on GitHub, at `esp32-systems/bbc-master` (the owner, 25th December 2026).
+- It is public on GitHub, at `esp32-systems/bbc-master` (the owner, 25th December 2026).
 - **Only the ROMs of the model that is chosen have to be there** (the owner, 25th December 2026). The others can be missing. Choosing a model without its ROMs says which files it needs, and stays as it was.
 - The Master comes first. It is 2MHz, with 128K, so the others are mostly it with less.
 - Every part that another project here has already tested is used from there.
@@ -23,7 +23,7 @@ A BBC Master 128, for the Olimex ESP32-P4-PC, Linux and Windows, by `/aux/system
 
 - [x] 1. This plan, `hardware.md` and `aistatus.md`, and a local repository
 - [x] 2. The framework, copied and renamed. *Done when `testdisplay` runs on the PC, and builds for the board*
-- [ ] 3. The 65C12 (the core passes its tests), then its speed in the real memory map on the board
+- [x] 3. The 65C12 (the core passes its tests), then its speed in the real memory map on the board
 - [x] 4. Memory, paged ROMs, VIAs and interrupts. *Done when the MOS waits for a key*
 - [x] 5. The picture (modes 0 to 7) and keyboard. *Done when a typed program runs*
 - [x] 6. Disks (`.ssd`, `.dsd`, `.adl`), as DFS and ADFS
@@ -32,8 +32,8 @@ A BBC Master 128, for the Olimex ESP32-P4-PC, Linux and Windows, by `/aux/system
 - [x] 9. Changes in the middle of a picture, which Elite and many others depend on
 - [x] 10. Joysticks, the clock and its settings
 - [x] 12. The Model B and B+
-- [ ] 14. Real programs, compared with MAME, and what that finds put right
-- [ ] 15. The rest of the documents, and version 1.0
+- [x] 14. Real programs, compared with MAME, and what that finds put right
+- [x] 15. The rest of the documents, and version 1.0
 
 ## Put off till later
 
