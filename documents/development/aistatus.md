@@ -2,16 +2,12 @@
 
 For whoever picks this up. Read it first, then `plans.md`.
 
-**On the PC, a Master, a Model B and a B+ start, and games run from their disks.** Every screen mode has been looked at : 0 to 7, the shadow ones, scrolling, colours, and teletext's double height. `*HELP` lists all its ROMs. It hasn't been on the board, and only pictures were checked.
+**On the PC, a Master 128, a Model B and a B+ start, and games run from their disks.** It compiles for the board, but hasn't been run there, so there is no release yet. `../todo.md` has what is left.
 
-- Disks work, with DFS and ADFS, one or two sides, and writing. Arcadians, Aviator, Castle Quest, Chuckie Egg, Citadel, Codename : Droid and Frak! start from theirs. None has been played.
-- Sound works : a note's pitch was measured, but nobody has listened. The menu and settings (`bbc.cfg`) work, and keep what `*CONFIGURE` changes.
-- `control.py` works. There is no debugger or turbo yet, and `cpu65c02/debugger` is still the X16's.
-- 41 well-known games were started, as a Master. 32 show their title, instructions or game. Six don't start themselves, as their disks aren't marked to or have no `!BOOT`. Three (Ghouls, Magic Mushrooms and Planetoid) need a B or B+, and start on both.
-- It compiles for the board, but hasn't been run there.
+- `../validation.md` has what was tried. Most games were started, not played, and nobody has listened to the sound.
+- Many games are only for the Model B. If one doesn't start on the Master, try that before looking for a fault.
 - `-load` holds SHIFT for the first 80 frames, so that the disk starts itself. `-type` starts after 150. Not every disk starts itself : some aren't marked to, or have no `!BOOT`.
-- The clock chip keeps settings but not the time.
-- It has only a local repository.
+- MAME's Master needs its settings memory to be set up before it is any use to compare with.
 - The ROMs are in `build/roms/bbc` : `../roms.md`. The programs are in the owner's `~/Downloads/Acorn_BBC_TOSEC_2012_04_23.zip`.
 
 ## The rules

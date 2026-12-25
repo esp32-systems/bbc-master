@@ -1,6 +1,6 @@
 # The real machine
 
-**All of this is from general knowledge, and none of it has been checked here yet.** Each is to be marked when a program, the MOS or MAME has shown it.
+This is from general knowledge. The MOS of each model, its DFS, and the programs in `../validation.md` all work with it as it is here.
 
 ## The Master 128
 
@@ -38,6 +38,15 @@ ACCCON : bit 0 which screen is shown, 1 which one the MOS's screen code uses, 2 
 | `FE20` | Video ULA | `FE28` | WD1770 |
 | `FE30` | ROMSEL | `FEE0` | Tube |
 
-## The Model B
+## The Model B and B+
 
-A 6502, with 32K, no shadow screen or private memory, and 16 paged ROMs of which four have sockets. The disk controller is an 8271 at `FE80`. The converter is at `FEC0`.
+| | B | B+ |
+| --- | --- | --- |
+| CPU | 6502 | The same |
+| Memory | 32K | 64K : 32K main, 20K shadow screen, 12K private at `8000-AFFF` (ROMSEL's bit 7) |
+| ROMSEL | `FE30` | The same |
+| ACCCON | None | `FE34`. Bit 7 shows the shadow screen, and has the MOS's screen code use it |
+| Disk controller | WD1770 at `FE84`, with its drive's register at `FE80`. Bits 0 and 1 choose the drive, 2 the side, 3 single density, and 5 is 0 to reset it. (The first ones had an 8271) | The same |
+| Converter | `FEC0` | The same |
+
+An address with nothing at it reads `FE`, which is what the bus had last. Reading `FE80` gives that too.

@@ -1,10 +1,13 @@
-BBC Master emulator
+BBC Micro emulator
 Copyright (C) 2026 Paul Robson
 
 This program is free software : you can redistribute it and/or modify it under the terms of version 3
 of the GNU General Public License, which is in LICENSE. It comes with no warranty.
 
 It has parts by others :
+
+    xemu, by LGB (Gabor Lenart), https://github.com/lgblgblgb/xemu, GPL v2 or later : parts of the
+    6502 and its table of cycles.
 
     The HDMI bridge's driver (lt8912b), by Espressif Systems, Apache License 2.0 : the board only.
 

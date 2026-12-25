@@ -24,14 +24,6 @@ endif()
 add_compile_definitions(RUNTIME)
 add_compile_definitions(DEBUG)
 #
-#       The CPU debugger, as on the board, only if the application asks for it
-#       (CPU_DEBUGGER = 1 in its Makefile). -debug starts it stopped.
-#
-option(CPU_DEBUGGER "Include the CPU debugger" OFF)
-if (CPU_DEBUGGER)
-    add_compile_definitions(CPU_DEBUGGER)
-endif()
-#
 #       BACKSLASH=1 makes file names use \ instead of / (Windows). The makefiles pass it;
 #       if not given, it is set from the platform.
 #
@@ -63,7 +55,6 @@ file(GLOB_RECURSE RUNTIME_SOURCES "source/*.c")
 file(GLOB APP_TOP_SOURCES "${APPDIR}/*.[csS]")
 file(GLOB_RECURSE APP_SOURCES "${APPDIR}/app/*.[csS]")
 include_directories(${APPDIR}/include)
-include_directories(${LIBDIR}/cpu65c02/debugger)
 #
 #       An application that needs more than its own directory (as its CMakeLists.txt does on
 #       the board) has a runtime.cmake, which adds them to APP_SOURCES and include_directories.
@@ -104,10 +95,6 @@ file(GLOB_RECURSE SHARED_LIB
     "${LIBDIR}/bbc/src/*.c"
     "${LIBDIR}/cpu65c02/src/*.c"
     "${LIBDIR}/network/src/network.c")
-if (CPU_DEBUGGER)
-    file(GLOB debugger_sources "${LIBDIR}/cpu65c02/debugger/*.c")
-    list(APPEND SHARED_LIB ${debugger_sources})
-endif()
 list(APPEND SHARED_LIB
     ${LIBDIR}/display/src/draw.c
     ${LIBDIR}/sound/src/beep.c

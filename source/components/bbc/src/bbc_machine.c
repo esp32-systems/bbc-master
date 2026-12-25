@@ -289,8 +289,7 @@ static void _KeepTime(void) {
     if (!IS_MASTER || wait-- > 0) return;
     wait = 25;
     const time_t seconds = time(NULL);
-    struct tm t;
-    localtime_r(&seconds,&t);
+    const struct tm t = *localtime(&seconds);
     const int values[10] = { t.tm_sec,-1,t.tm_min,-1,t.tm_hour,-1,t.tm_wday + 1,t.tm_mday,t.tm_mon + 1,t.tm_year % 100 };
     const bool isBinary = bbc.clock[11] & 4;
     for (int i = 0;i < 10;i++) if (values[i] >= 0) bbc.clock[i] = isBinary ? values[i] : (values[i] / 10 << 4) | (values[i] % 10);

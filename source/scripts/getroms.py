@@ -19,24 +19,16 @@
 import hashlib,os,sys,zipfile
 
 TARGET = os.path.join(os.path.dirname(os.path.abspath(__file__)),"../../build/roms/bbc")
-MOST = 65536                                                                    # Bigger files aren't looked at
+MOST = 131072                                                                   # Bigger files aren't looked at
 ROMS = {                                                                        # Their SHA-256s
-    "a77050b2d81db2d11eaa3dbafd8ec2531b478abcc3bcc4b0d846b634e885edb1":"co61598b.rom",
-    "4988cb41121921f997ab17a59dd1909fece9273699eba0c6fbaafae104aa27b0":"co24947a.rom",
-    "43de6502b77d3e7058fce6f4ed261cafbec37926b797bb1ae24470d39c998ea9":"co60302a.rom",
-    "0ace07d4ed099d700d63b3220a7f6bcfc5e2627975b2b0bb3157796bb12852da":"basica.rom",
-    "b1f7774bad07e02e03ef53ece3c29a5b7546fe967a42a73d0a4f65ce6248bde7":"co12399b.rom",
-    "7bb438a6f6f1d113acf314a9726aec4115869a87a22c0b03a472d4f71f1e5892":"co12499b.rom",
-    "dbc3e97f9e9bbfd7632895f29584f0137aea4dc95f2430f04c8060fff5a6ca3b":"co14599b.rom",
-    "80b099ebb99b3d2c1603dfc891d2362fa716e6b3bd095a278dfba3e506584608":"co12499a.rom",
-    "3926493cb27f3e9489d77d380a9c2fd63c14564b3b3daa89268555bdda2ad61e":"co14599a.rom",
-    "8cdf0168b075d56d8c60cae949b23a58c7f5986f193fd4707606ed4fe9606fb5":"co15199.rom",
-    "9531b77a051bc3abcfab49728c6efd03b8d645008a1457e58d6179467b1a9648":"co15299.rom",
-    "d1eb0dcda7445e18709b7f63cb716cb2562323a4906a32af9e1158fb25375452":"co60616b.rom",
-    "922c76fe56faf81c872d18ff2d8939e47f9335f37aa95fb37ba8f47e7986d5bc":"co60617b.rom",
-    "1861b6265e14a2293a8f80b2fe05e536b61bf96b315266364e0818148932e811":"c101687.rom",
+    "66f86b1161e2c91328755466a286523cdf7c37e155f2a3418c59768cf0733560":"mos320.ic24",
+    "2d9fea69017864f6962704481829f95fee08446c8c3a13826d5d4e44000ac9de":"os12.rom",
+    "45bd55dc0f6f0f8f1fe9e2481de7def206565eec8f600ba3068b849ca4132079":"basic2.rom",
+    "421241c9c2d7a85be59ab388bb4d43c75df43b9c7d2b5a30ea5a3e97fc72d538":"bpos2.ic71",
+    "964c9ab33650b9429dd3eb513150b3110c607e0344f90d00ffaa546f982f66db":"ddfs223.rom",
+    "9c0cfd34b87ff053df40f5989569dc7083d3dbe55708173cf5107f0ea07ca4fd":"saa5050",
 }
-NEEDED = "co61598b.rom"                                                         # The others are for some models only
+NEEDED = "saa5050"                                                         # The others are for some models only
 
 def Files(source):
     if os.path.isdir(source):
