@@ -21,6 +21,7 @@
 
 #define FIRST_LINE      (24)                                                        // Shown, after vertical sync
 #define MOST_LINES      (400)                                                       // If there is no sync
+#define FEWEST_LINES    (200)                                                       // Before the 6845 is set up, its frames are very short.
 #define SYNC_TO_PICTURE (30)                                                        // From horizontal sync, at 2MHz, in the MOS's modes
 #define MARGIN          (64)                                                        // Pixels to the left of that picture
 #define ACCESS          (3)                                                         // Cycles from the start of an instruction to when it uses a chip, usually
@@ -137,6 +138,16 @@ static void _CheckInterrupt(int64_t t) {
     C02SetIRQ(VIAInterrupt(&bbc.system,t >> 1) || VIAInterrupt(&bbc.user,t >> 1));
 }
 
+/**
+ * @brief      The disk controller wants a byte moved, or has finished. An NMI is when that starts to be so.
+ */
+static void _CheckNMI(void) {
+    static bool was = false;
+    const bool is = bbc.fdc.request || bbc.fdc.interrupt;
+    if (is && !was) C02NMI();
+    was = is;
+}
+
 uint8_t KEEPINRAM(BBCReadChip)(uint16_t a,int left) {
     const int64_t t = _Time(a,left);
     uint8_t d = 0xFF;
@@ -144,7 +155,7 @@ uint8_t KEEPINRAM(BBCReadChip)(uint16_t a,int left) {
     if (a < 0xFE08) return CRTCRead(&bbc.crtc,a & 1);
     if (a < 0xFE10) return (a & 1) ? 0 : 0x02;                                      // The serial chip : it can always send
     if (a >= 0xFE18 && a < 0xFE1C) return ((a & 3) == 0) ? 0x40 : 0x80;             // The converter : done, and in the middle
-    if (a >= 0xFE28 && a < 0xFE30) return 0;                                        // No disk controller yet
+    if (a >= 0xFE24 && a < 0xFE30) { d = DSKRead(a,t);_CheckNMI();return d; }
     if (a >= 0xFE30 && a < 0xFE34) return bbcMemory.romsel;
     if (a >= 0xFE34 && a < 0xFE38) return bbcMemory.acccon;
     if (a >= 0xFE40 && a < 0xFE80) {
@@ -161,6 +172,7 @@ void KEEPINRAM(BBCWriteChip)(uint16_t a,uint8_t d,int left) {
     if (a < 0xFE00) return;
     if (a < 0xFE08) { _DrawTo(t);CRTCWrite(&bbc.crtc,a & 1,d);return; }
     if (a >= 0xFE20 && a < 0xFE24) { _DrawTo(t);ULAWrite(&bbc.ula,a & 1,d);return; }
+    if (a >= 0xFE24 && a < 0xFE30) { DSKWrite(a,d,t);_CheckNMI();C02StopExecution();return; }
     if (a >= 0xFE30 && a < 0xFE34) { MEMSetROMSEL(d);return; }
     if (a >= 0xFE34 && a < 0xFE38) { _DrawTo(t);MEMSetACCCON(d);return; }
     if (a >= 0xFE40 && a < 0xFE80) {
@@ -180,8 +192,11 @@ void KEEPINRAM(BBCWriteChip)(uint16_t a,uint8_t d,int left) {
 
 static void KEEPINRAM(_RunTo)(int64_t end) {
     while (now < end) {
+        FDCRun(&bbc.fdc,now / 2);_CheckNMI();
         _CheckInterrupt(now);
         int64_t next = end;
+        if (FDCNext(&bbc.fdc) * 2 < next) next = FDCNext(&bbc.fdc) * 2;
+        if (next <= now) next = now + 1;
         const uint64_t a = VIACyclesToInterrupt(&bbc.system,now >> 1),b = VIACyclesToInterrupt(&bbc.user,now >> 1);
         const int64_t first = ((now >> 1) + (int64_t)((a < b) ? a : b)) * 2;
         if (first < next) next = (first <= now) ? now + 1 : first;
@@ -200,11 +215,11 @@ static void KEEPINRAM(_RunTo)(int64_t end) {
  */
 void KEEPINRAM(BBCRunFrame)(bool draw) {
     static BBCLINE l;
-    KEYUpdate();_DataBus(now >> 1);
+    KEYUpdate();_DataBus(now >> 1);DSKUpdate();
     CRTC *c = &bbc.crtc;
     for (int line = 0;line < MOST_LINES;line++) {
         CRTCNextLine(c);
-        if (c->isNewSync && line > 1) line = MOST_LINES;                            // This line is the first of the next, but has to be run now.
+        if (c->isNewSync && line > FEWEST_LINES) line = MOST_LINES;                            // This line is the first of the next, but has to be run now.
         if (c->isNewSync) VIASetControlLine(&bbc.system,VIA_CA1,true,now >> 1);
         if (c->sync == 0) VIASetControlLine(&bbc.system,VIA_CA1,false,now >> 1);
         const int y = ((line >= MOST_LINES) ? 0 : line + 1) - FIRST_LINE;
@@ -226,6 +241,7 @@ void KEEPINRAM(BBCRunFrame)(bool draw) {
 static void _Start(void) {
     bbc.latch = 0xFF;portB = 0;
     VIAReset(&bbc.user,now >> 1);
+    DSKReset();
     MEMSetROMSEL(0);MEMSetACCCON(0);
     C02Reset();
 }

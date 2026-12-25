@@ -16,12 +16,14 @@
 #include "crtc_module.h"
 #include "vidproc_module.h"
 #include "via_module.h"
+#include "wd1793_module.h"
 #include "roms_module.h"
 
 #define BBC_CLOCK       (2000000)
 #define BBC_LINES       (288)                                                       // Shown
 #define BBC_FRAME       (312 * 128)                                                 // Cycles, usually
 #define BBC_MAX_SPEED   (16)
+#define BBC_DRIVES      (2)
 
 typedef enum { ROM_MASTER,ROM_FONT,BBC_ROMS } BBCROM;                               // In the order that BBCSetROMs() has them
 
@@ -29,6 +31,7 @@ typedef struct {
     CRTC crtc;
     VIDPROC ula;
     VIA system,user;
+    FDC fdc;
     uint8_t latch;                                                                  // The system VIA's eight outputs (IC32)
     uint8_t clock[64],clockAt;                                                      // The 146818 : ten of time, four of control, then 50 of settings
 } BBC;
@@ -62,4 +65,13 @@ void KEYUpdate(void);                                                           
 void KEYType(const char *text);
 bool KEYIsTyping(void);
 bool KEYIsDown(int key);                                                            // Its row is the top four bits, and its column the others
+void KEYHoldShift(int frames);                                                      // As it starts, for a disk to start itself
 bool KEYAnyDown(int column);                                                        // in rows 1 to 7. -1 : any column
+//      bbc_disk.c
+bool DSKInsert(int drive,const char *name);                                         // .ssd, .dsd, .adf or .adl on the storage, or "" for none
+bool DSKInsertData(int drive,const char *name,const uint8_t *data,int size);        // Or one that has been read. It is saved there, if it is written to
+const char *DSKWhere(int drive);
+void DSKReset(void);
+void DSKUpdate(void);                                                               // Save what was written, when it is quiet. Call it each frame
+uint8_t DSKRead(uint16_t a,int64_t now);                                            // $FE24-$FE2F
+void DSKWrite(uint16_t a,uint8_t d,int64_t now);

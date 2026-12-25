@@ -96,6 +96,9 @@ bool KEYAnyDown(int column) {
     return (column < 0) ? all != 0 : (all >> column) & 1;
 }
 
+static int shiftFrames = 0;
+void KEYHoldShift(int frames) { shiftFrames = frames; }
+
 static void _Press(int code) { rows[(code >> 4) & 7] |= 1 << (code & 15); }
 
 void KEYUpdate(void) {
@@ -113,6 +116,7 @@ void KEYUpdate(void) {
     if (KBDIsUSBKeyDown(KEY_LEFTCTRL) || KBDIsUSBKeyDown(KEY_RIGHTCTRL)) _Press(CONTROL_KEY);
     const int typed = _Typed();
     if (typed >= 0) { _Press(typed & 0x7F);isShift = (typed & SHIFT) != 0; }
+    if (shiftFrames > 0) { shiftFrames--;isShift = true; }
     if (isShift) _Press(SHIFT_KEY);
     const bool isBreak = KBDIsUSBKeyDown(KEY_F12);
     if (isBreak && !wasBreak) BBCPressBreak();

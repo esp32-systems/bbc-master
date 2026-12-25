@@ -25,7 +25,7 @@ A BBC Master 128, for the Olimex ESP32-P4-PC, Linux and Windows, by `/aux/system
 - [ ] 3. The 65C12 (the core passes its tests), then its speed in the real memory map on the board
 - [x] 4. Memory, paged ROMs, VIAs and interrupts. *Done when the MOS waits for a key*
 - [x] 5. The picture (modes 0 to 7) and keyboard. *Done when a typed program runs*
-- [ ] 6. Disks (`.ssd`, `.dsd`, `.adl`), as DFS and ADFS
+- [x] 6. Disks (`.ssd`, `.dsd`, `.adl`), as DFS and ADFS
 - [ ] 7. The menu and settings
 - [ ] 8. Sound
 - [ ] 9. Changes in the middle of a picture, which Elite and many others depend on
