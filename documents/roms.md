@@ -11,7 +11,7 @@ They aren't free to publish, so they aren't here. On this PC they are in `build/
 | | `dfs090.rom` | 8K | `3ce609cf` | Disks, with an 8271 |
 | B+ | `bpos2.ic71` | 32K | `9f356396` | The MOS and BASIC |
 | | `ddfs223.rom` | 16K | `7891f9b7` | Disks, with a WD1770 |
-| All | `saa5050` | 960 | `201490f3` | Mode 7's characters |
+| All | `saa5050` | 960 | `6298fc0b` | Mode 7's characters : 96 of 10 rows, bit 4 on the left. MAME's is another version, `201490f3` |
 
 ## The Master's, in parts
 
