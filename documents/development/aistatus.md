@@ -2,10 +2,11 @@
 
 For whoever picks this up. Read it first, then `plans.md`.
 
-**It is only a framework.** It has no BBC in it yet. `source/tests/testdisplay` is all that runs : on the PC without stopping, though its picture has not been looked at, and it builds for the board. The 65C02, VIA and sound chip are copied from other projects and build, but nothing uses them.
+**On the PC, a Master starts, and BASIC runs what is typed.** Every screen mode has been looked at : 0 to 7, the shadow ones, scrolling, colours, and teletext's double height. `*HELP` lists all its ROMs. It hasn't been on the board, and only pictures were checked.
 
-- `source/components/control` and `source/scripts/control.py` are still the Atari's, and aren't built. They are to be changed when there is a machine.
-- `source/components/cpu65c02/debugger` is still the X16's, and isn't built either.
+- There are no disks, sound, menu, `control.py` or debugger yet. `source/components/control` is still the Atari's, `cpu65c02/debugger` is still the X16's, and neither is built.
+- With no disk controller, the DFS waits some seconds before the prompt. So `-type` starts after 420 frames.
+- The clock chip keeps settings but not the time.
 - It has only a local repository.
 - The ROMs are in `build/roms/bbc` : `../roms.md`. The programs are in the owner's `~/Downloads/Acorn_BBC_TOSEC_2012_04_23.zip`.
 

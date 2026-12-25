@@ -1,0 +1,30 @@
+// *******************************************************************************************
+// *******************************************************************************************
+//
+//      Name :      bbc_memory.h
+//      Purpose :   Memory, and the 65C12 that uses it.
+//      Date :      25th December 2026
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
+//
+// *******************************************************************************************
+// *******************************************************************************************
+
+#pragma once
+#include <stdint.h>
+#include <stdbool.h>
+#include "cpu65c02.h"
+
+#define BBC_RAM         (0x20000)                                                   // 128K : 32K main, 32K shadow and private, and four sideways banks
+#define BBC_PRIVATE     (0x8000)                                                    // 4K that goes at $8000, then 8K for $C000
+#define BBC_SHADOW      (0x8000)                                                    // Added to an address in the screen, for the shadow's ($B000 up)
+#define BBC_SIDEWAYS    (0x10000)                                                   // Banks 4 to 7
+#define BBC_ROM         (0x20000)                                                   // The MOS, then banks 9 to 15
+
+typedef struct { uint8_t *ram;uint8_t romsel,acccon; } BBCMEMORY;
+extern BBCMEMORY bbcMemory;
+
+bool MEMInitialise(void);
+void MEMReset(const uint8_t *rom);
+void MEMSetROMSEL(uint8_t d);
+void MEMSetACCCON(uint8_t d);
+uint8_t MEMPeek(uint16_t address);                                                  // As the CPU sees it, but not the chips

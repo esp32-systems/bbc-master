@@ -22,8 +22,8 @@ A BBC Master 128, for the Olimex ESP32-P4-PC, Linux and Windows, by `/aux/system
 - [x] 1. This plan, `hardware.md` and `aistatus.md`, and a local repository
 - [x] 2. The framework, copied and renamed. *Done when `testdisplay` runs on the PC, and builds for the board*
 - [ ] 3. The 65C12 (the core passes its tests), then its speed in the real memory map on the board
-- [ ] 4. Memory, paged ROMs, VIAs and interrupts. *Done when the MOS waits for a key*
-- [ ] 5. The picture (modes 0 to 7) and keyboard. *Done when a typed program runs*
+- [x] 4. Memory, paged ROMs, VIAs and interrupts. *Done when the MOS waits for a key*
+- [x] 5. The picture (modes 0 to 7) and keyboard. *Done when a typed program runs*
 - [ ] 6. Disks (`.ssd`, `.dsd`, `.adl`), as DFS and ADFS
 - [ ] 7. The menu and settings
 - [ ] 8. Sound
@@ -39,5 +39,4 @@ A BBC Master 128, for the Olimex ESP32-P4-PC, Linux and Windows, by `/aux/system
 
 | Question | What was done meanwhile |
 | --- | --- |
-| View, ViewSheet and the real `mos320.ic24` haven't been found | One made from separate ROMs is used : `../roms.md` |
 | The second processor (Tube) | Left out until the rest works |
