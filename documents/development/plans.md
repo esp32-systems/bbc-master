@@ -20,8 +20,8 @@ A BBC Master 128, for the Olimex ESP32-P4-PC, Linux and Windows, by `/aux/system
 ## The phases
 
 - [x] 1. This plan, `hardware.md` and `aistatus.md`, and a local repository
-- [ ] 2. The framework, copied and renamed. *Done when `testdisplay` runs on the PC, and builds for the board*
-- [ ] 3. The 65C12, tested, then its speed in the real memory map on the board
+- [x] 2. The framework, copied and renamed. *Done when `testdisplay` runs on the PC, and builds for the board*
+- [ ] 3. The 65C12 (the core passes its tests), then its speed in the real memory map on the board
 - [ ] 4. Memory, paged ROMs, VIAs and interrupts. *Done when the MOS waits for a key*
 - [ ] 5. The picture (modes 0 to 7) and keyboard. *Done when a typed program runs*
 - [ ] 6. Disks (`.ssd`, `.dsd`, `.adl`), as DFS and ADFS

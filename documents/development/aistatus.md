@@ -2,7 +2,7 @@
 
 For whoever picks this up. Read it first, then `plans.md`.
 
-**It is only a framework.** It has no BBC in it yet. `source/tests/testdisplay` is all that runs. The 65C02, VIA and sound chip are copied from other projects and build, but nothing uses them.
+**It is only a framework.** It has no BBC in it yet. `source/tests/testdisplay` is all that runs : on the PC without stopping, though its picture has not been looked at, and it builds for the board. The 65C02, VIA and sound chip are copied from other projects and build, but nothing uses them.
 
 - `source/components/control` and `source/scripts/control.py` are still the Atari's, and aren't built. They are to be changed when there is a machine.
 - `source/components/cpu65c02/debugger` is still the X16's, and isn't built either.
