@@ -21,9 +21,9 @@
 
 #include "common_module.h"
 
-#define PSG_CLOCK           (2000000)                                               // 2MHz
+#define PSG_CLOCK           (4000000)                                               // 4MHz
 
-void PSGReset(void);                                                                // Silent (all volumes off), at time 0
+void PSGReset(void);                                                                // Silent. Its time goes on
 uint16_t PSGGetRegister(int reg);                                                   // Register 0-7 (tests, the debugger)
 void PSGWrite(uint8_t data,uint64_t time);                                          // A byte, at a time in its clocks
 void PSGSetSampleRate(int rate);                                                    // The output's samples a second

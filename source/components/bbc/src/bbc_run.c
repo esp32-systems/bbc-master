@@ -17,6 +17,8 @@
 #define FRAME_US        (BBC_FRAME / 2)
 
 static int speed = 1;
+static bool paused = false,drawNext = false;
+static uint32_t framesLeft = 0;                                                     // Paused, but run these first
 static uint64_t startTime = 0;                                                      // The next is due at the start,
 static int64_t startClock = 0;                                                      // and as long after as the BBC's clock is after this
 static BBCSTATISTICS statistics;
@@ -25,6 +27,11 @@ static void _StartAgain(void) { startTime = COMClockMicroseconds();startClock = 
 
 void BBCSetSpeed(int times) { speed = (times < 0) ? 0 : (times > BBC_MAX_SPEED) ? BBC_MAX_SPEED : times;_StartAgain(); }
 int BBCGetSpeed(void) { return speed; }
+void BBCPause(bool on) { paused = on;framesLeft = 0;_StartAgain(); }
+bool BBCIsPaused(void) { return paused; }
+void BBCRunFrames(uint32_t frames) { BBCPause(true);framesLeft = frames; }
+uint32_t BBCFramesLeft(void) { return framesLeft; }
+void BBCDrawNextFrame(void) { drawNext = true;VIDRedraw(); }
 BBCSTATISTICS *KEEPINRAM(BBCGetStatistics)(void) { return &statistics; }
 
 /**
@@ -32,6 +39,7 @@ BBCSTATISTICS *KEEPINRAM(BBCGetStatistics)(void) { return &statistics; }
  */
 bool BBCUpdate(void) {
     static uint64_t lastDrawn = 0;
+    if (paused && framesLeft == 0) return false;
     const uint64_t now = COMClockMicroseconds();
     bool draw = true;
     if (speed != 0) {
@@ -42,9 +50,11 @@ bool BBCUpdate(void) {
     }
     if (speed != 1) draw = now - lastDrawn >= SEEN_US;
     if (!VIDReady()) draw = false;                                                  // The machine never waits for the picture.
+    if (drawNext) { drawNext = false;draw = true; }
     if (draw) { lastDrawn = now;statistics.drawn++; }
     BBCRunFrame(draw);
     statistics.frames++;
+    if (framesLeft != 0) framesLeft--;
     statistics.busy += COMClockMicroseconds() - now;
     return true;
 }

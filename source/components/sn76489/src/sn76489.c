@@ -28,7 +28,7 @@
 
 #include "psg_module.h"
 
-#define TICK_RATE       (PSG_CLOCK / 16)                                            // 125000 ticks a second.
+#define TICK_RATE       (PSG_CLOCK / 16)                                            // 250000 ticks a second.
 #define NOISE_SEED      (0x4000)                                                    // The shift register on reload.
 
 static uint16_t regs[8];                                                            // Period, volume x 3 ; noise, volume.
@@ -62,7 +62,7 @@ void PSGReset(void) {
     for (int i = 0;i < 8;i++) regs[i] = (i & 1) ? 15 : 0;                           // Volumes off.
     for (int i = 0;i < 4;i++) { counter[i] = 0;output[i] = 0; }
     latched = 0;lfsr = NOISE_SEED;noiseOut = 0;phase = 0;
-    timeNow = sampleClock = 0;readIndex = writeIndex = 0;lastSample = 0;
+    readIndex = writeIndex = 0;lastSample = 0;
     PSGSetSampleRate(sampleRate);
 }
 

@@ -18,6 +18,7 @@
 #include <string.h>
 #include "common_module.h"
 #include "bbc_machine.h"
+#include "psg_module.h"
 
 #define FIRST_LINE      (24)                                                        // Shown, after vertical sync
 #define MOST_LINES      (400)                                                       // If there is no sync
@@ -107,6 +108,7 @@ static void _SystemOutputs(int64_t t) {
     const uint8_t bit = 1 << (b & 7);
     bbc.latch = (b & 8) ? bbc.latch | bit : bbc.latch & ~bit;
     const uint8_t a = VIAGetPortOutputs(&bbc.system,VIA_PORT_A,t);
+    if (((was >> LATCH_SOUND) & 1) && !IS_SET(LATCH_SOUND)) PSGWrite(a,t * 4);      // (t is in microseconds.)
     if (b & CLOCK_SELECT) {
         if ((portB & CLOCK_ADDRESS) && !(b & CLOCK_ADDRESS)) bbc.clockAt = a & 63;
         const bool ends = ((was >> LATCH_CLOCK_DATA) & 1) && !IS_SET(LATCH_CLOCK_DATA);
@@ -236,6 +238,7 @@ void KEEPINRAM(BBCRunFrame)(bool draw) {
         }
         lineStart = end;
     }
+    PSGRun(now * 2);
 }
 
 static void _Start(void) {
@@ -251,14 +254,24 @@ static void _Start(void) {
  */
 void BBCPressBreak(void) { _Start(); }
 
+static bool hasSettings = false;
+
+void BBCSetSettings(const uint8_t *from,int count) {
+    memset(bbc.clock + SETTINGS,0,BBC_SETTINGS);
+    memcpy(bbc.clock + SETTINGS,from,(count > BBC_SETTINGS) ? BBC_SETTINGS : count);
+    hasSettings = true;
+}
+
+const uint8_t *BBCGetSettings(void) { return bbc.clock + SETTINGS; }
+
 void BBCReset(void) {
     MEMReset(roms[ROM_MASTER].data);
     CRTCReset(&bbc.crtc);
     ULASetFont(&bbc.ula,roms[ROM_FONT].data);ULAReset(&bbc.ula);
     VIAReset(&bbc.system,now >> 1);
     VIASetPortInputs(&bbc.system,VIA_PORT_B,0xCF | NO_BUTTONS,now >> 1);
-    memset(bbc.clock,0,sizeof(bbc.clock));
-    memcpy(bbc.clock + SETTINGS,settings,sizeof(settings));
+    if (!hasSettings) BBCSetSettings(settings,sizeof(settings));                    // They are kept when it is turned off.
+    PSGReset();
     bbc.clock[13] = 0x80;                                                           // Its battery is good.
     _Start();
     VIDRedraw();

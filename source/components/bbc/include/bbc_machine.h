@@ -24,6 +24,7 @@
 #define BBC_FRAME       (312 * 128)                                                 // Cycles, usually
 #define BBC_MAX_SPEED   (16)
 #define BBC_DRIVES      (2)
+#define BBC_SETTINGS    (50)
 
 typedef enum { ROM_MASTER,ROM_FONT,BBC_ROMS } BBCROM;                               // In the order that BBCSetROMs() has them
 
@@ -45,6 +46,8 @@ bool BBCInitialise(void);
 void BBCSetROMs(const ROMFILE *roms);
 void BBCReset(void);                                                                // Turn it off, and on
 void BBCPressBreak(void);
+void BBCSetSettings(const uint8_t *from,int count);                                 // What *CONFIGURE changes, which its battery keeps
+const uint8_t *BBCGetSettings(void);                                                // BBC_SETTINGS of them
 void BBCRunFrame(bool draw);
 int64_t BBCClock(void);
 uint8_t BBCReadChip(uint16_t a,int left);
@@ -53,6 +56,11 @@ void BBCWriteChip(uint16_t a,uint8_t d,int left);
 bool BBCUpdate(void);                                                               // Run a frame, if it is time for one
 void BBCSetSpeed(int times);                                                        // 0 is flat out
 int BBCGetSpeed(void);
+void BBCPause(bool on);
+bool BBCIsPaused(void);
+void BBCRunFrames(uint32_t frames);                                                 // then pause
+uint32_t BBCFramesLeft(void);
+void BBCDrawNextFrame(void);                                                        // All of it, whatever else is going on
 BBCSTATISTICS *BBCGetStatistics(void);
 //      bbc_video.c
 bool VIDInitialise(void);
