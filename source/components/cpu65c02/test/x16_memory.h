@@ -8,6 +8,7 @@
 // *******************************************************************************************
 
 #pragma once
+#include <stdbool.h>
 #include <stdint.h>
 #if __has_include("common_module.h")                                                // On the board : the core in internal
 #include "common_module.h"                                                          // RAM (KEEPINRAM).
