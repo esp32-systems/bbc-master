@@ -117,6 +117,8 @@ void MEMReset(const uint8_t *image) {
 
 uint8_t MEMPeek(uint16_t a) { return fetchPage[a >> 8][a & 0xFF]; }
 
+void MEMPoke(uint16_t a,uint8_t d) { uint8_t *p = writePage[0][a >> 8];if (p != NULL) p[a & 0xFF] = d; }
+
 // *******************************************************************************************
 //
 //                                         The 65C12

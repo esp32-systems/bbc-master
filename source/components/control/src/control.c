@@ -2,7 +2,7 @@
 // *******************************************************************************************
 //
 //      Name :      control.c
-//      Purpose :   Control of the Atari from the PC, over the serial link.
+//      Purpose :   Control of the BBC from the PC, over the serial link.
 //      Date :      24th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
@@ -11,14 +11,14 @@
 //
 //      A program on the PC (source/scripts/control.py) sends commands over the serial
 //      link : on the board the USB-C port the log uses, in the runtime a TCP port (-control).
-//      They are done by CTLUpdate(), between the Atari's frames.
+//      They are done by CTLUpdate(), between the BBC's frames.
 //
 //      A command is a line of text : a word, then its arguments, separated by spaces. Every
 //      number, and every name or data, is in hex (names and data as two digits a byte), so
 //      nothing needs quoting. The reply is a line : "OK", perhaps followed by a space and
 //      the answer, or "ERR" and a message.
 //
-//      HELLO                       Start : the log is turned off. OK ATARI8CONTROL <version>
+//      HELLO                       Start : the log is turned off. OK BBCCONTROL <version>
 //      BYE                         End : the log is turned on again (also after 10s silence).
 //      STATUS                      OK <paused> <frames left to run> <frame count>
 //      DIR <dir>                   OK <entries> : each <D or F>:<size>:<name>, comma separated
@@ -29,23 +29,17 @@
 //      DELETE <file>               Delete a file, or an empty directory
 //      RENAME <old> <new>
 //      MKDIR <dir>
-//      REGS                        OK then the 6502's A X Y S P PC
+//      REGS                        OK then the 65C12's A X Y S P PC
 //      SETREG <reg> <value>        One of them
 //      PEEK <address> <n>          OK <data> : up to 4096 bytes, as the 6502 sees them now, but not the chips
 //      POKE <address> <data>
-//      CHIPS                       OK <data> : POKEY's 16 registers as written, the PIA's outputs, directions and controls (A, B),
-//                                  and ANTIC's DMACTL, CHACTL, list (low, high), PMBASE, CHBASE, NMIEN, NMIST
-//      RESETKEY                    Press RESET
-//      CONSOLE <keys>              Hold START (1), SELECT (2), OPTION (4), until the next
-//      RESET [<model>] [<pal>] [<basic>]   OK <n> <n> <n> : turn it off and on, perhaps as another (atari_machine.h's order)
-//      TURBO [<n>]                 OK <n> : the 6502's, 0 or 1
-//      TYPE <text>                 Type it. $81 to $9A are CTRL and a letter
-//      JOYSTICK <n> <bits>         Hold a joystick, 1 to 4
-//      TAPE [<name>]               OK <percent> <name> : the tape and where it is, or put one in (empty, if there isn't one), or -
-//      REWIND
-//      PROGRAM [<name>]            OK <name> : the program or cartridge, or put one in, or - for none
-//      DISK <drive> [<name>]       OK <name> : what is in a drive (0 to 3), or put one in, or - for none
-//      PAUSE, RESUME               Stop and start the Atari
+//      CHIPS                       OK <data> : the 6845's 18 registers, ROMSEL, ACCCON, the system VIA's latch, and the 1770's
+//                                  status, command, track and sector
+//      BREAK                       Press BREAK
+//      RESET [<n>]                 Turn it off and on. 1 holds SHIFT, to start the disk in drive 0
+//      TYPE <text>                 Type it
+//      DISK <drive> [<name>]       OK <name> : what is in a drive (0 or 1), or put one in, or - for none
+//      PAUSE, RESUME               Stop and start the BBC
 //      RUN <frames>                Run that many frames, then pause
 //      SPEED [n]                   OK <n> : times real speed, 0 flat out
 //      KEYS <modifiers> [codes]    Hold these USB keys (hex pairs, 6 at most), until the next KEYS
@@ -66,7 +60,7 @@
 #include "control_module.h"
 #include "hid_module.h"
 #include "hid_module_local.h"
-#include "atari_machine.h"
+#include "bbc_machine.h"
 #include "network_module.h"
 #include "keyboard_module.h"
 #include "sound_module.h"
@@ -78,6 +72,7 @@
 #define MAX_DATA        (4096)                                                      // Bytes a command or reply carries
 #define LINE_SIZE       (DSP_WIDTH * 9 + 64)                                        // (A LINE, with every pixel different)
 #define TIMEOUT_MS      (10000)                                                     // Silence : the log comes back.
+#define BOOT_FRAMES     (80)                                                        // SHIFT is held for these.
 #define TIME_SLICE_MS   (20)                                                        // Longest CTLUpdate() runs for
 
 static char *command = NULL;                                                        // The line coming in
@@ -267,20 +262,20 @@ static void _Rename(void) {
 
 // *******************************************************************************************
 //
-//                                      Atari commands
+//                                      BBC commands
 //
 // *******************************************************************************************
 
 static void _Registers(void) {
-    const uint8_t values[] = { cpu6502.a,cpu6502.x,cpu6502.y,cpu6502.s,cpu6502.p };
+    const uint8_t values[] = { c02.a,c02.x,c02.y,c02.s,c02.p };
     _Reply("OK");
     for (int i = 0;i < 5;i++) _AddText(" %02X",values[i]);
-    _AddText(" %04X",cpu6502.pc);
+    _AddText(" %04X",c02.pc);
 }
 
 static void _SetRegister(void) {
     static const struct { const char *name;uint8_t *value; } bytes[] = {
-        { "A",&cpu6502.a },{ "X",&cpu6502.x },{ "Y",&cpu6502.y },{ "S",&cpu6502.s },{ "P",&cpu6502.p }
+        { "A",&c02.a },{ "X",&c02.x },{ "Y",&c02.y },{ "S",&c02.s },{ "P",&c02.p }
     };
     uint32_t value;
     if (argumentCount < 3 || !_Number(2,&value)) { _Error("arguments",0);return; }
@@ -288,7 +283,7 @@ static void _SetRegister(void) {
     for (char *p = r;*p != '\0';p++) *p = toupper(*p);
     bool found = false;
     for (int i = 0;i < 5;i++) if (strcmp(r,bytes[i].name) == 0) { *bytes[i].value = value;found = true; }
-    if (strcmp(r,"PC") == 0) { cpu6502.pc = value;cpu6502.jammed = false;found = true; }
+    if (strcmp(r,"PC") == 0) { c02.pc = value;found = true; }
     if (found) _Reply("OK"); else _Error("register",0);
 }
 
@@ -350,22 +345,6 @@ static void _Network(void) {
     _Reply("OK");_AddText(" %X ",NETGetState());strcat(reply,NETGetAddress());
 }
 
-static void _Turbo(void) {
-    uint32_t n;
-    if (_Number(1,&n)) ATASetTurbo(n != 0);
-    _Reply("OK");_AddText(" %X",ATAGetTurbo());
-}
-
-/**
- * @brief      JOYSTICK port bits : hold a joystick, 1 to 4. 1 up, 2 down, 4 left, 8 right, 10 fire ; 0 lets go.
- */
-static void _Joystick(void) {
-    uint32_t port,bits;
-    if (!_Number(1,&port) || !_Number(2,&bits) || port < 1 || port > 4 || bits > 0x1F) { _Error("arguments",0);return; }
-    KEYHoldPad(port - 1,bits);
-    _Reply("OK");
-}
-
 static void _Type(void) {
     int count = _Bytes(1,data,MAX_DATA - 1);
     if (count < 0) { _Error("arguments",0);return; }
@@ -377,74 +356,44 @@ static void _Type(void) {
 static void _Speed(void) {
     uint32_t n;
     if (argumentCount > 1) {
-        if (!_Number(1,&n) || n > ATARI_MAX_SPEED) { _Error("arguments",0);return; }
-        ATASetSpeed(n);
+        if (!_Number(1,&n) || n > BBC_MAX_SPEED) { _Error("arguments",0);return; }
+        BBCSetSpeed(n);
     }
-    _Reply("OK");_AddText(" %X",ATAGetSpeed());
+    _Reply("OK");_AddText(" %X",BBCGetSpeed());
 }
 
 static void _Run(void) {
     uint32_t frames;
     if (!_Number(1,&frames)) { _Error("arguments",0);return; }
-    ATARunFrames(frames);
-    ATADrawNextFrame();                                                            // (So a picture is of now.)
+    BBCRunFrames(frames);
+    BBCDrawNextFrame();                                                            // (So a picture is of now.)
     _Reply("OK");
 }
 
 static void _Reset(void) {
-    uint32_t model,isPAL,hasBASIC;
-    if (_Number(1,&model)) ATASetModel(model);
-    if (_Number(2,&isPAL)) ATASetPAL(isPAL != 0);
-    if (_Number(3,&hasBASIC)) ATASetBASIC(hasBASIC != 0);
-    ATAReset();
-    _Reply("OK");_AddText(" %X",ATAGetModel());_AddText(" %X",ATAIsPAL());_AddText(" %X",ATAHasBASIC());
-}
-
-static void _Console(void) {
-    uint32_t keys;
-    if (!_Number(1,&keys) || keys > 7) { _Error("arguments",0);return; }
-    KEYHoldConsole(keys);
+    uint32_t start;
+    BBCReset();
+    if (_Number(1,&start) && start != 0) KEYHoldShift(BOOT_FRAMES);
     _Reply("OK");
 }
 
 static void _Disk(void) {
     char name[FS_MAXFILENAMESIZE+1];
     uint32_t drive;
-    if (!_Number(1,&drive) || drive >= ATARI_DRIVES) { _Error("drive",0);return; }
+    if (!_Number(1,&drive) || drive >= BBC_DRIVES) { _Error("drive",0);return; }
     if (argumentCount > 2 && (!_Name(2,name) || !DSKInsert(drive,(strcmp(name,"-") == 0) ? "" : name))) { _Error("open",0);return; }
     _Reply("OK ");
     _AddHex((const uint8_t *)DSKWhere(drive),strlen(DSKWhere(drive)));
 }
 
-static void _Tape(void) {
-    char name[FS_MAXFILENAMESIZE+1];
-    if (argumentCount > 1) {
-        if (!_Name(1,name)) { _Error("open",0);return; }
-        if (strcmp(name,"-") == 0) name[0] = '\0';
-        if (!TPEInsert(name) && !TPENew(name)) { _Error("open",0);return; }
-    }
-    _Reply("OK");_AddText(" %X ",TPEPercent());
-    _AddHex((const uint8_t *)TPEWhere(),strlen(TPEWhere()));
-}
-
-static void _Program(void) {
-    char name[FS_MAXFILENAMESIZE+1];
-    if (argumentCount > 1 && (!_Name(1,name) || !PRGInsert((strcmp(name,"-") == 0) ? "" : name))) { _Error("open",0);return; }
-    _Reply("OK ");
-    _AddHex((const uint8_t *)PRGWhere(),strlen(PRGWhere()));
-}
-
 static void _Chips(void) {
-    const ANTIC *a = &atari.antic;
-    const PIA *p = &atari.pia;
-    const uint8_t others[] = { p->out[0],p->out[1],p->ddr[0],p->ddr[1],p->control[0],p->control[1],
-                               a->dmactl,a->chactl,a->list & 0xFF,a->list >> 8,a->pmbase,a->chbase,a->nmien,a->nmist };
+    const uint8_t others[] = { bbcMemory.romsel,bbcMemory.acccon,bbc.latch,bbc.fdc.status,bbc.fdc.command,bbc.fdc.track,bbc.fdc.sector };
     _Reply("OK ");
-    _AddHex(atari.pokey.reg,sizeof(atari.pokey.reg));_AddHex(others,sizeof(others));
+    _AddHex(bbc.crtc.r,18);_AddHex(others,sizeof(others));
 }
 
 static void _Statistics(void) {
-    const ATARISTATISTICS *s = ATAGetStatistics();
+    const BBCSTATISTICS *s = BBCGetStatistics();
     snprintf(reply,LINE_SIZE,"OK %llX %llX %llX %X %X %X",(unsigned long long)COMClockMicroseconds(),
              (unsigned long long)s->cycles,(unsigned long long)s->busy,(unsigned)s->frames,(unsigned)s->drawn,
              (unsigned)COMGetFreeSystemMemory());
@@ -520,13 +469,13 @@ static void _Execute(void) {
     for (char *q = word;*q != '\0';q++) *q = toupper(*q);
     if (strcmp(word,"HELLO") == 0) {
         connected = true;COMSetLogging(false);
-        snprintf(reply,LINE_SIZE,"OK ATARI8CONTROL %d",VERSION);
+        snprintf(reply,LINE_SIZE,"OK BBCCONTROL %d",VERSION);
     } else if (!connected) {                                                        // Anything else first : ignored.
         return;
     } else if (waiting && strcmp(word,"STATUS") == 0) { _Reply("OK 1 0 0");         // Paused
     } else if (waiting && !_IsForFiles(word)) { _Error("it is waiting for its ROMs",0);
     } else if (strcmp(word,"BYE") == 0) { _Reply("OK"); }
-    else if (strcmp(word,"STATUS") == 0) { _Reply("OK");_AddText(" %d",ATAIsPaused());_AddText(" %X",ATAFramesLeft());_AddText(" %X",ATAGetStatistics()->frames); }
+    else if (strcmp(word,"STATUS") == 0) { _Reply("OK");_AddText(" %d",BBCIsPaused());_AddText(" %X",BBCFramesLeft());_AddText(" %X",BBCGetStatistics()->frames); }
     else if (strcmp(word,"DIR") == 0) _Dir();
     else if (strcmp(word,"READ") == 0) _Read();
     else if (strcmp(word,"WRITE") == 0) _Write();
@@ -539,20 +488,14 @@ static void _Execute(void) {
     else if (strcmp(word,"SETREG") == 0) _SetRegister();
     else if (strcmp(word,"PEEK") == 0) _Peek();
     else if (strcmp(word,"POKE") == 0) _Poke();
-    else if (strcmp(word,"TURBO") == 0) _Turbo();
     else if (strcmp(word,"SOUND") == 0) _Sound();
     else if (strcmp(word,"TYPE") == 0) _Type();
-    else if (strcmp(word,"JOYSTICK") == 0) _Joystick();
-    else if (strcmp(word,"RESETKEY") == 0) { ATAPressReset();_Reply("OK"); }
-    else if (strcmp(word,"CONSOLE") == 0) _Console();
+    else if (strcmp(word,"BREAK") == 0) { BBCPressBreak();_Reply("OK"); }
     else if (strcmp(word,"RESET") == 0) _Reset();
     else if (strcmp(word,"DISK") == 0) _Disk();
-    else if (strcmp(word,"TAPE") == 0) _Tape();
-    else if (strcmp(word,"REWIND") == 0) { TPERewind();_Reply("OK"); }
-    else if (strcmp(word,"PROGRAM") == 0) _Program();
     else if (strcmp(word,"CHIPS") == 0) _Chips();
-    else if (strcmp(word,"PAUSE") == 0) { ATAPause(true);ATADrawNextFrame();_Reply("OK"); }
-    else if (strcmp(word,"RESUME") == 0) { ATAPause(false);_Reply("OK"); }
+    else if (strcmp(word,"PAUSE") == 0) { BBCPause(true);BBCDrawNextFrame();_Reply("OK"); }
+    else if (strcmp(word,"RESUME") == 0) { BBCPause(false);_Reply("OK"); }
     else if (strcmp(word,"RUN") == 0) _Run();
     else if (strcmp(word,"SPEED") == 0) _Speed();
     else if (strcmp(word,"REPORT") == 0) _Report();

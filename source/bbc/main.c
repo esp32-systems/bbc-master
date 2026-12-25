@@ -24,6 +24,7 @@
 #include "bbc.h"
 #include "bbc_machine.h"
 #include "psg_module.h"
+#include "control_module.h"
 #include "input.h"
 #include "menu.h"
 #include <string.h>
@@ -33,8 +34,6 @@
 #define MOST_LOADED     (1024 * 1024)
 
 static ROMFILE roms[BBC_ROMS + 1] = { { "mos320.ic24",0x20000 },{ "saa5050",960 },{ NULL } }; // In BBCROM's order
-
-static void _Idle(void) { }
 
 static bool _SavePicture(const char *name) {
     FILE *f = fopen(name,"wb");
@@ -69,8 +68,9 @@ int MAINPROGRAM(void) {
     DSPInitialise();
     HIDInitialise();
     SNDInitialise();
+    NETInitialise();
     if (!BBCInitialise()) { LOG("Not enough memory");return 1; }
-    if (!ROMLoad("bbc",roms,_Idle)) return 1;
+    if (!ROMLoad("bbc",roms,CTLUpdate)) return 1;
     BBCSetROMs(roms);
     PSGSetSampleRate(SNDGetSampleFrequency());SNDSetSource(PSGRender);
     INPInitialise();
@@ -93,6 +93,7 @@ int MAINPROGRAM(void) {
     const BBCSTATISTICS *s = BBCGetStatistics();
     while (COMAppRunning()) {
         const uint64_t from = COMClockMicroseconds();
+        CTLUpdate();
         if (MENUpdate()) { COMUpdate();continue; }
         INPUpdate();
         while (BBCUpdate()) {

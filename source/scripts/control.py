@@ -3,7 +3,7 @@
 # *******************************************************************************************
 #
 #       Name :      control.py
-#       Purpose :   Control the Atari emulator (on the board, or the PC) from the PC.
+#       Purpose :   Control the BBC emulator (on the board, or the PC) from the PC.
 #       Date :      24th December 2026
 #       Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 #
@@ -100,13 +100,13 @@ class Link:
                     line = self._ReadLine(end - time.time())
                 except ControlError:
                     break
-                if line.startswith("OK ATARI8CONTROL"):
+                if line.startswith("OK BBCCONTROL"):
                     time.sleep(0.05)                                            # Anything after it : discard.
                     self.buffer = b""
                     self._Receive()
                     self.lastReply = time.time()
                     return
-        raise ControlError("The Atari does not answer : is the emulator running ?")
+        raise ControlError("The BBC does not answer : is the emulator running ?")
 
     #
     #       Send a command, return the reply after OK (or raise its error).
@@ -232,11 +232,9 @@ class Storage:
 #
 # *******************************************************************************************
 
-FRAME_RATE = 1789773 / (262 * 114)                                              # 59.92 frames a second, for NTSC. PAL is 49.86
+FRAME_RATE = 2000000 / (312 * 128)                                              # 50.08 frames a second
 
 REGISTERS = ["A","X","Y","S","P","PC"]
-MODELS = [ "130xe","65xe","800xl","600xl","1200xl","800","400","xegs" ]              # atari_machine.h's order
-CONSOLE = { "start":1,"select":2,"option":4 }
 
 #
 #       Keys, by name, as their USB codes. SHIFT, CTRL, ALT and WIN are bits of a byte.
@@ -251,8 +249,6 @@ KEYS.update({ chr(97 + i):4 + i for i in range(26) })
 KEYS.update({ chr(49 + i):0x1E + i for i in range(9) })
 KEYS.update({ "f{0}".format(i + 1):0x3A + i for i in range(12) })
 MODIFIERS = { "ctrl":0x01,"shift":0x02,"alt":0x04,"win":0x08,"rctrl":0x10,"rshift":0x20,"altgr":0x40 }
-
-JOYSTICK = { "up":1,"down":2,"left":4,"right":8,"fire":16 }
 
 def PressKeys(link,text,seconds):                                               # Joined with +
     modifiers,codes = 0,[]
@@ -365,7 +361,7 @@ def Measure(link,seconds,speed,cores):
             link.Command("PAUSE")
     us,cycles,busy,frames,drawn = [b[i] - a[i] for i in range(5)]
     print("{0} for {1:.1f} seconds".format("Flat out" if speed == 0 else "{0} times real speed".format(speed),us / 1e6))
-    print("  Frames          : {0:.1f} a second ({1:.2f} times NTSC's speed), {2:.1f} of them drawn".format(
+    print("  Frames          : {0:.1f} a second ({1:.2f} times a real one's), {2:.1f} of them drawn".format(
         frames * 1e6 / us,frames * 1e6 / us / FRAME_RATE,drawn * 1e6 / us))
     print("  The CPU         : {0:.2f}MHz".format(cycles / us))
     print("  The machine     : {0:.1f}% of core 0, and of the rest, control, USB and waiting".format(busy * 100 / us))
@@ -401,7 +397,7 @@ def Profile(link,core1,lines):
         if not some: break
         where += some
     here = os.path.dirname(os.path.abspath(__file__))
-    elf = os.path.join(here,"..","atari8","build","board","p4","firmware.elf")
+    elf = os.path.join(here,"..","bbc","build","board","p4","firmware.elf")
     tool = os.path.expanduser("~/.platformio/packages/toolchain-riscv32-esp/bin/riscv32-esp-elf-addr2line")
     different = sorted(set(where))
     out = subprocess.run([ tool,"-f","-e",elf ] + different,capture_output = True,text = True).stdout.split("\n")
@@ -439,7 +435,7 @@ def ReadNumber(text):
     return int(text,16)
 
 def Main():
-    parser = argparse.ArgumentParser(description = "Control the Atari emulator, on the board or on the PC.",
+    parser = argparse.ArgumentParser(description = "Control the BBC emulator, on the board or on the PC.",
         formatter_class = argparse.RawDescriptionHelpFormatter,
         epilog = """commands:
   ls [dir]                      list the storage (SD card)
@@ -448,19 +444,12 @@ def Main():
   rm <file> ...                 delete files, or empty directories
   mv <old> <new>                rename a file
   mkdir <dir>                   make a directory
-  roms [local dir]              put the ROMs in /roms/atari8 (from build/roms/atari8)
+  roms [local dir]              put the ROMs in /roms/bbc (from build/roms/bbc)
 
-  reset [model] [pal | ntsc] [basic | nobasic]   turn it off and on, perhaps as another : 130xe 65xe
-                                800xl 600xl 1200xl 800 400 xegs
-  resetkey                      press RESET
-  console <keys> ...            press start, select or option, one after another. Those joined with
-                                + go together
+  reset [disk]                  turn it off and on, perhaps holding SHIFT to start the disk
+  break                         press BREAK
   sound                         what was played in the last 10ms
-  turbo [n]                     the 6502's (0 or 1)
-  tape [name | -]               what tape is in, or change it (a new one, if it isn't there)
-  rewind                        the tape
-  program [name | -]            what program or cartridge is in, or change it (- for none)
-  disk [drive] [name | -]       what is in the drives (a to d), or change it
+  disk [drive] [name | -]       what is in the drives (0 and 1), or change it (- for nothing)
   pause / resume                stop and start it
   run <frames>                  run that many frames, then pause
   profile [core] [lines]        where the board's time goes, by function or line, over 2 seconds
@@ -468,13 +457,10 @@ def Main():
   status                        paused or not, and the frame count
   network                       its state, and its address
 
-  regs [reg=value ...]          show the 6502's registers, or change them (A X Y S P PC)
-  peek <address> [count]        show memory, as the 6502 sees it, but not the chips
+  regs [reg=value ...]          show the 65C12's registers, or change them (A X Y S P PC)
+  peek <address> [count]        show memory, as the 65C12 sees it, but not the chips
   poke <address> <byte> ...     change memory
-  chips                         POKEY's registers, the PIA's, and some of ANTIC's
-  screen                        the text on the screen
-  joy <1 to 4> <moves> ...      move a joystick : up down left right fire, one after another. Those
-                                joined with + go together (left+fire)
+  chips                         the 6845's registers, and some of the others
   type <text>                   type it ; \\n is RETURN
   key <keys> ...                press keys, one after another. Those joined with + go
                                 together (ctrl+shift+a) ; scroll is the debugger's
@@ -538,37 +524,23 @@ def Run(link,words,args):
         storage.Rename(words[0],words[1])
     elif command == "roms":
         Need(words,0,1,"roms [local dir]")
-        source = words[0] if words else os.path.join(os.path.dirname(os.path.abspath(__file__)),"../../build/roms/atari8")
+        source = words[0] if words else os.path.join(os.path.dirname(os.path.abspath(__file__)),"../../build/roms/bbc")
         if not os.path.isdir(source) or not os.listdir(source): raise ControlError("There are none in {0} : see documents/roms.md".format(source))
-        for name in ("/roms","/roms/atari8"):
+        for name in ("/roms","/roms/bbc"):
             if (name.split("/")[-1],True) not in [ (n,d) for n,d,_ in storage.List(name.rsplit("/",1)[0] or "/") ]: storage.MakeDirectory(name)
         for name in sorted(os.listdir(source)):
             data = open(os.path.join(source,name),"rb").read()
-            storage.WriteAll("/roms/atari8/" + name,data,Progress(name,len(data)))
-            print("/roms/atari8/{0} : {1} bytes".format(name,len(data)))
+            storage.WriteAll("/roms/bbc/" + name,data,Progress(name,len(data)))
+            print("/roms/bbc/{0} : {1} bytes".format(name,len(data)))
     elif command == "mkdir":
         Need(words,1,1,"mkdir <dir>")
         storage.MakeDirectory(words[0])
     elif command == "reset":
-        Need(words,0,3,"reset [model] [pal | ntsc] [basic | nobasic]")
-        now = [ int(n,16) for n in link.Command("RESET").split() ]
-        for w in words:
-            if w.lower() in MODELS: now[0] = MODELS.index(w.lower())
-            elif w in ("pal","ntsc"): now[1] = int(w == "pal")
-            elif w in ("basic","nobasic"): now[2] = int(w == "basic")
-            else: raise ControlError("reset [" + " | ".join(MODELS) + "] [pal | ntsc] [basic | nobasic]")
-        if words: link.Command("RESET",*[ "{0:X}".format(n) for n in now ])
-    elif command == "resetkey":
-        Need(words,0,0,"resetkey")
-        link.Command("RESETKEY")
-    elif command == "console":
-        Need(words,1,99,"console <keys> ...")
-        for keys in words:
-            if any(k not in CONSOLE for k in keys.lower().split("+")): raise ControlError("The keys are start, select and option")
-            link.Command("CONSOLE","{0:X}".format(sum(CONSOLE[k] for k in keys.lower().split("+"))))
-            time.sleep(0.15)
-            link.Command("CONSOLE","0")
-            time.sleep(0.1)
+        Need(words,0,1,"reset [disk]")
+        link.Command("RESET",*[ "1" for w in words ])
+    elif command == "break":
+        Need(words,0,0,"break")
+        link.Command("BREAK")
     elif command == "sound":
         Need(words,0,0,"sound")
         data = bytes.fromhex(link.Command("SOUND"))
@@ -577,43 +549,18 @@ def Run(link,words,args):
         ups = [i for i in range(1,len(left)) if left[i - 1] < middle <= left[i]]
         print("{0} from top to bottom (of 65535)".format(max(left) - min(left)) +
               (", about {0:.0f}Hz".format(48000 * (len(ups) - 1) / (ups[-1] - ups[0])) if len(ups) > 1 else ""))
-    elif command == "joy":
-        Need(words,2,99,"joy <1 to 4> <moves> ...")
-        for move in words[1:]:
-            bits = 0
-            for name in move.lower().split("+"):
-                if name not in JOYSTICK:
-                    raise ControlError("No move {0} : {1}".format(name," ".join(JOYSTICK)))
-                bits |= JOYSTICK[name]
-            link.Command("JOYSTICK",words[0],"{0:X}".format(bits))
-            time.sleep(0.15)
-            link.Command("JOYSTICK",words[0],"0")
-            time.sleep(0.03)
-    elif command == "turbo":
-        Need(words,0,1,"turbo [0|1]")
-        print("turbo" if link.Command("TURBO",*words) == "1" else "real")
-    elif command == "tape":
-        Need(words,0,1,"tape [name | -]")
-        at,name = (link.Command("TAPE",*[ Name(w) for w in words ],timeout = 60).split(" ") + [""])[:2]
-        print("{0}, at {1}%".format(bytes.fromhex(name).decode("utf-8") or "No tape",int(at,16)))
-    elif command == "rewind":
-        Need(words,0,0,"rewind")
-        link.Command("REWIND")
-    elif command == "program":
-        Need(words,0,1,"program [name | -]")
-        print(bytes.fromhex(link.Command("PROGRAM",*[ Name(w) for w in words ],timeout = 60)).decode("utf-8") or "None")
     elif command == "disk":
         Need(words,0,2,"disk [drive] [name | -]")
-        if words and words[0].lower() not in "abcd": raise ControlError("The drives are a to d")
-        for drive in words[0].lower() if words else "abcd":
-            name = link.Command("DISK",str("abcd".index(drive)),*[ Name(w) for w in words[1:] ],timeout = 60)
+        if words and words[0] not in ("0","1"): raise ControlError("The drives are 0 and 1")
+        for drive in words[0] if words else "01":
+            name = link.Command("DISK",drive,*[ Name(w) for w in words[1:] ],timeout = 60)
             print("{0} : {1}".format(drive,bytes.fromhex(name).decode("utf-8") or "nothing"))
     elif command == "chips":
         Need(words,0,0,"chips")
         d = bytes.fromhex(link.Command("CHIPS"))
-        print("POKEY",d[:16].hex(" ").upper())
-        print("PIA   A {0:02X} B {1:02X}, directions {2:02X} {3:02X}, controls {4:02X} {5:02X}".format(*d[16:22]))
-        print("ANTIC DMACTL {0:02X} CHACTL {1:02X} list {3:02X}{2:02X} PMBASE {4:02X} CHBASE {5:02X} NMIEN {6:02X} NMIST {7:02X}".format(*d[22:30]))
+        print("6845  ",d[:18].hex(" ").upper())
+        print("ROMSEL {0:02X}, ACCCON {1:02X}, latch {2:02X}".format(*d[18:21]))
+        print("1770   status {0:02X}, command {1:02X}, track {2:02X}, sector {3:02X}".format(*d[21:25]))
     elif command == "pause":
         link.Command("PAUSE")
     elif command == "resume":
@@ -653,11 +600,6 @@ def Run(link,words,args):
     elif command == "poke":
         Need(words,2,999,"poke <address> <byte> ...")
         WriteMemory(link,Number(words[0]),bytes(Number(w) & 0xFF for w in words[1:]))
-    elif command == "screen":                                                   # The OS's, of 40 x 24
-        Need(words,0,0,"screen")
-        at = int.from_bytes(ReadMemory(link,0x58,2),"little")
-        d = ReadMemory(link,at,960)
-        for y in range(24): print("".join(chr(c + 32 if c < 64 else c - 64 if c < 96 else c) if 0 <= (c + 32 if c < 64 else c) < 127 and not 64 <= c < 96 else " " for c in (b & 127 for b in d[y * 40:y * 40 + 40])).rstrip())
     elif command == "type":
         Need(words,1,999,"type <text>")
         TypeText(link," ".join(words))

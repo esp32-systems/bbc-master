@@ -2,7 +2,7 @@
 // *******************************************************************************************
 //
 //      Name :      control_module.h
-//      Purpose :   Control of the Atari from the PC, over the serial link, interface.
+//      Purpose :   Control of the BBC from the PC, over the serial link, interface.
 //      Date :      11th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //

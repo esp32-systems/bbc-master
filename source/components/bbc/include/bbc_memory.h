@@ -28,3 +28,4 @@ void MEMReset(const uint8_t *rom);
 void MEMSetROMSEL(uint8_t d);
 void MEMSetACCCON(uint8_t d);
 uint8_t MEMPeek(uint16_t address);                                                  // As the CPU sees it, but not the chips
+void MEMPoke(uint16_t address,uint8_t d);                                           // Only RAM
