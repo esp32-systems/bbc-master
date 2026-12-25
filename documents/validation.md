@@ -21,6 +21,22 @@ On the PC, 25th December 2026. "Starts" means that its title, instructions or fi
 
 Ghouls, Magic Mushrooms and Planetoid don't start on the Master. They do on the B and B+.
 
+## 93 games, on both models
+
+93 games from the same collection were started on the PC, as a Master and as a Model B. Those that start by themselves were then given a few keys on the Model B. This is a look at pictures : nobody listened, and none was played to the end.
+
+- **On the Model B, 92 start**, if the right copy is used.
+- **Hyper Sports** stops after SPACE. The only copy with a `!BOOT` does the same in MAME, so the copy is taken to be bad.
+- **Alien 8 and Q*bert** have bad copies, which fail in MAME too. Alien 8's `[h3]` and `[h4]`, and Q*bert's `[a]` and `[h TSTH]`, are all right.
+- **These copies are for the Model B only**, and fail on MAME's Master too : Frak!, Frogger, Ghouls, Hunchback, Knight Lore, Magic Mushrooms, Phantom Combat, Planetoid, Repton 2, Rocket Raid, Sabre Wulf, Video's Revenge, Wizadore. What Frak! and Video's Revenge leave on the screen isn't the same as MAME's. Elite's says that it is only for a BBC.
+- **These don't start themselves**, and have to be typed : 3D Grand Prix (`CHAIN"GP"`), Attack on Alpha Centauri (`CHAIN"ALPHA"`), Boulder Dash (`*EXEC !BOOT`), Cosmic Camouflage (`*EXEC !BOOT`), Elite, Exile (`*EXEC !BOOT`), Gyroscope, Monsters, Paperboy (`CHAIN"PBOY"`), Spitfire 40, Swoop.
+- **Killer Gorilla** plays here, but stops moving in MAME.
+- **Castle Quest** : the unaltered copy is only right on the Model B, in MAME too. `[h]` is right on both.
+
+## On the board
+
+Castle Quest, on the Master, at full speed : 50 frames a second, 2MHz. About 40 of the 50 are drawn. The keyboard, a gamepad and the network were found. It was restarted several times, and it draws each time.
+
 ## Disks
 
 | | |
