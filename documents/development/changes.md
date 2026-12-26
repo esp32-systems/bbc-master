@@ -2,6 +2,7 @@
 
 ## 26th December 2026 : version 1.2
 
+- **43 games** were each played for 20 minutes, at random. None crashed.
 - **The board's green LED flashes while something loads.**
 - **The VIA's timer 1 doesn't go off again after a one shot** if free running is turned on later, until the timer is written. The Oric's ROM showed it.
 - **Tapes load about three times quicker** than they did : each byte comes soon after the last is taken. 89 tapes load the same as at the real speed.

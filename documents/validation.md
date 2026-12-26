@@ -57,3 +57,9 @@ In version 1.1, Citadel and Commando were loaded from tape, at about three times
 | --- | --- |
 | DFS, one and two sides | Catalogues of eight, and a program saved, then loaded after restarting |
 | ADFS | Catalogues of five, and the same |
+
+## 43 games, for longer
+
+On 26th December 2026, on the PC's Model B. Each was played for about 20 minutes of the BBC's time (63,000 frames), with keys and the joystick pressed at random. None crashed. Elite, Exile, Monsters, The Sentinel and Gorph have disks that don't start by themselves, so were started by name.
+
+One copy of Bone Cruncher, and one of Killer Gorilla (`[GORR]`), stop after SPACE. Their `!BOOT` file is still open when the game loads over the disk system's memory. Other copies close it first, and play. So do these two, if the commands in `!BOOT` are typed instead.
