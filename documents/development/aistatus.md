@@ -1,5 +1,7 @@
 # Where it has got to
 
+**Version 1.1 is released**, and its own files were tried on Linux, Windows (Wine) and the board, where it keeps to full speed (26th December 2026).
+
 For whoever picks this up. Read it first, then `plans.md`.
 
 **On the PC, a Master 128, a Model B and a B+ start, and games run from their disks.** It runs on the board, at full speed, with eleven games. **Version 1.0 is released**, and its own files were tried on Linux, Windows (Wine) and the board. `../todo.md` has what is left.

@@ -67,7 +67,7 @@ To save, type `*TAPE` and then `SAVE"name"`, and RETURN when it asks. It goes at
 
 ## Turbo, and more memory
 
-"CPU" in the menu can be "Turbo" : the processor runs as fast as it will go, but the picture, sound and clocks don't. BASIC and Elite's lines are quicker. Things that count instructions to wait are too quick.
+"CPU" in the menu can be "Turbo" : the processor runs as fast as it will go, but the picture, sound and clocks don't. BASIC is quicker. Things that count instructions to wait are too quick.
 
 A Model B or B+ has 64K of RAM in sockets 4 to 7, as the Master does, for the games that use it. "B and B+ spare sockets" takes it out.
 

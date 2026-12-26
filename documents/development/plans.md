@@ -34,7 +34,7 @@ A BBC Master 128, for the Olimex ESP32-P4-PC, Linux and Windows, by `/aux/system
 - [x] 12. The Model B and B+
 - [x] 14. Real programs, compared with MAME, and what that finds put right
 - [x] 15. The rest of the documents, and version 1.0
-- [ ] 16. Version 1.1 : tapes, turbo, the debugger, and RAM in the spare sockets
+- [x] 16. Version 1.1 : tapes, turbo, the debugger, and RAM in the spare sockets
 
 ## Put off till later
 
