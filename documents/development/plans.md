@@ -4,7 +4,7 @@ A BBC Master 128, for the Olimex ESP32-P4-PC, Linux and Windows, by `/aux/system
 
 ## Decided
 
-- It is public on GitHub, at `esp32-systems/bbc-micro` (the owner, 25th December 2026).
+- It is public on GitHub, at `esp32-systems/acorn-bbc-micro` (the owner, 25th December 2026).
 - **Only the ROMs of the model that is chosen have to be there** (the owner, 25th December 2026). The others can be missing. Choosing a model without its ROMs says which files it needs, and stays as it was.
 - The Master comes first. It is 2MHz, with 128K, so the others are mostly it with less.
 - Every part that another project here has already tested is used from there.

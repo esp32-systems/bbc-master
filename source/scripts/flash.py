@@ -17,7 +17,7 @@
 #
 import glob,os,shutil,subprocess,sys,tempfile
 
-REPOSITORY = "esp32-systems/bbc-micro"
+REPOSITORY = "esp32-systems/acorn-bbc-micro"
 NAME = "bbc-board"
 
 def Esptool():
