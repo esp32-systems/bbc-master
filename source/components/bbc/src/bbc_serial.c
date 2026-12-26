@@ -114,9 +114,24 @@ static void _Rewind(void) {
     t.chunk = t.next = HEADER;t.toneFrom = t.pulse = NEVER;t.hertz = 1200;t.baud = 1200;t.bits = 10;
 }
 
+//
+//      Fast tapes. The next byte comes soon after one is taken, not 8ms : the MOS takes it in its interrupt, and the program
+//      has it from there a little later. Tones and silences are as short as the MOS can use.
+//
+#define FAST_BYTE       ((int64_t)BBC_CLOCK / 1000000 * 2500)                      // Most can use 1000, but Dare Devil Denis can't use 2000
+#define FAST_SEEN       (BBC_CLOCK / 25)                                            // Instead of TONE_SEEN
+#define FAST_GAP        (0.10)                                                      // Seconds
+
+static void _Taken(int64_t now) {
+    if (isFast && t.kind == ITEM_BYTE && t.ends > now + FAST_BYTE && IS_MOTOR_ON && !record.isOn) t.ends = now + FAST_BYTE;
+}
+
 static int64_t _Seconds(double s) { return (s <= 0) ? 1 : (s > 3600) ? (int64_t)3600 * BBC_CLOCK : (int64_t)(s * BBC_CLOCK); }
 
-static void _Is(KIND kind,double seconds) { t.kind = kind;t.ends += _Seconds(seconds); }
+static void _Is(KIND kind,double seconds) {
+    if (isFast && kind != ITEM_BYTE && seconds > FAST_GAP) seconds = FAST_GAP;
+    t.kind = kind;t.ends += _Seconds(seconds);
+}
 
 /**
  * @brief      The next thing on the tape.
@@ -231,7 +246,7 @@ static void _Received(uint8_t d) {
     if (status & STATUS_FULL) status |= STATUS_OVERRUN; else { received = d;status |= STATUS_FULL; }
 }
 
-static void _StartTone(int64_t now) { if (t.toneFrom == NEVER) { t.toneFrom = now;t.pulse = now + TONE_SEEN;t.isPulse = false; } }
+static void _StartTone(int64_t now) { if (t.toneFrom == NEVER) { t.toneFrom = now;t.pulse = now + (isFast ? FAST_SEEN : TONE_SEEN);t.isPulse = false; } }
 
 static void _EndItem(void) {
     const int64_t at = t.ends;
@@ -284,6 +299,7 @@ static void _SetMotor(bool on,int64_t now) {                                    
 uint8_t SERRead(int reg,int64_t now) {
     SERRun(now);
     if (reg & 1) {
+        if (status & STATUS_FULL) _Taken(now);
         status &= ~(STATUS_FULL | STATUS_OVERRUN);isPulseSeen = false;
         return received;
     }

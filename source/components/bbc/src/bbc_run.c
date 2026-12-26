@@ -9,6 +9,7 @@
 // *******************************************************************************************
 // *******************************************************************************************
 
+#include "storage_module.h"
 #include "common_module.h"
 #include "bbc_machine.h"
 #ifdef CPU_DEBUGGER
@@ -68,6 +69,7 @@ bool BBCUpdate(void) {
     #endif
     if (draw) { lastDrawn = now;statistics.drawn++; }
     BBCRunFrame(draw);
+    if (TAPIsTurning() || FDCIsBusy(&bbc.fdc)) STGLoading();                        // Flash the LED
     statistics.frames++;
     if (framesLeft != 0) framesLeft--;
     const int taken = COMClockMicroseconds() - now;

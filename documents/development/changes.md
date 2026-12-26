@@ -2,6 +2,8 @@
 
 ## 26th December 2026 : since version 1.1
 
+- **The board's green LED flashes while something loads.**
+- **Tapes load about three times quicker** than they did : each byte comes soon after the last is taken. 89 tapes load the same as at the real speed.
 - **In a list of files, a letter goes to the first name that starts with it**, and again to the next.
 
 ## 26th December 2026

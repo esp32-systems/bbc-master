@@ -9,6 +9,7 @@
 
 ## What differs
 
+- A tape takes some of a minute on the board (Commando : 42 seconds, and minutes on a real one) : each byte comes soon after the last is taken, tones are cut short, and it all runs flat out, which is about 2.5 times real speed there. A program that does a lot while it loads could miss a byte : "Tapes load", "Normal" is as a real one.
 - Tapes are bytes, tones and silence. Security waves, phases, and other things that only a real tape recorder would notice are passed over.
 - Teletext's characters are drawn 12 by 20, as the real chip rounds them, then made to fit the display.
 - Interlace isn't shown.
