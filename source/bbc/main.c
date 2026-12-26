@@ -60,6 +60,8 @@ static bool _SavePicture(const char *name) {
 static FILE *samples = NULL;
 static void _SaveSample(int16_t s) { if (samples != NULL) fwrite(&s,sizeof(s),1,samples); }
 
+static void _Restart(int how) { if (how == 2) INPStartTape(); else if (how == 1) INPStartDisk(); else INPRestart(); }
+
 static bool _Load(const char *file,bool *isTape) {
     FILE *f = fopen(file,"rb");
     uint8_t *data = (f == NULL) ? NULL : malloc(MOST_LOADED);
@@ -121,7 +123,7 @@ int MAINPROGRAM(void) {
     #ifdef CPU_DEBUGGER
     DBGSetIdle(CTLUpdate);
     #endif
-    SETSetVolume(SETGetVolume());
+    SETSetVolume(SETGetVolume());CTLSetRestart(_Restart);
     SETLoad();
     bool startsDisk = false,startsTape = false;
     for (int i = 0;i < COMArgumentCount();i++) if (strcmp(COMArgument(i),"-turbo") == 0) BBCSetTurbo(true);

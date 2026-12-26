@@ -15,3 +15,4 @@
 
 void CTLUpdate(void);                                                               // Do any commands that have come.
 void CTLSetWaiting(bool on);                                                        // There is no machine yet : only files, and pictures
+void CTLSetRestart(void (*handler)(int how));                                       // For RESET : 0 only that, 1 the disk, 2 the tape

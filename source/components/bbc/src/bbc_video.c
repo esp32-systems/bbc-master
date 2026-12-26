@@ -30,6 +30,8 @@
 #define WIDTH           (ULA_PIXELS * 3 / 2)
 #define LEFT            ((DSP_WIDTH - WIDTH) / 2 * DSP_BYTES_PER_PIXEL)
 
+#define TURN(x,n)       (((x) << (n)) | ((x) >> (32 - (n))))                        // A multiply only changes the bits above it
+
 static volatile bool redraw = true;                                                 // The next frame, all of it
 static struct { uint32_t a,b; } seen[BBC_LINES];                                    // A checksum of each line that is there
 static const uint32_t colours[8] = { 0x000000,0xFF0000,0x00FF00,0xFFFF00,0x0000FF,0xFF00FF,0x00FFFF,0xFFFFFF };
@@ -43,26 +45,25 @@ static void *_Allocate(int size,bool internal) {
 }
 
 /**
- * @brief      Is it not what is there already ? Comparing it with a copy would take twice as long, as they are both off the chip.
+ * @brief      Is it to be drawn ? Not if it is what is there already. It is known by a checksum, in memory on the chip : on the
+ *             board, copying the line to the queue takes several times as long as making that.
  */
-static bool KEEPINRAM(_IsNew)(const BBCLINE *l) {
-    uint32_t a = l->isTeletext,b = 1;
-    const uint32_t *p = (const uint32_t *)l->pixels;
+static bool KEEPINRAM(_IsWanted)(int line,bool isTeletext,const uint8_t *pixels) {
+    static bool all = false;
+    if (line == 0) { all = redraw;redraw = false; }
+    uint32_t a = isTeletext,b = 1;
+    const uint32_t *p = (const uint32_t *)pixels;
     _Static_assert(ULA_PIXELS % 4 == 0,"They are words");
-    for (int i = 0;i < ULA_PIXELS / 4;i++) { a = (a ^ p[i]) * 0x9E3779B1u;b = (b ^ p[i]) * 0x85EBCA6Bu; }
-    if (seen[l->line].a == a && seen[l->line].b == b) return false;
-    seen[l->line].a = a;seen[l->line].b = b;
+    for (int i = 0;i < ULA_PIXELS / 4;i++) { a = TURN(a ^ p[i],13) * 0x9E3779B1u;b = TURN(b ^ p[i],17) * 0x85EBCA6Bu; }
+    if (!all && seen[line].a == a && seen[line].b == b) return false;
+    seen[line].a = a;seen[line].b = b;
     return true;
 }
 
 /**
- * @brief      Draw a line, if it isn't what is there already. Four pixels of the display are three words.
+ * @brief      Draw a line. Four pixels of the display are three words.
  */
 static void KEEPINRAM(_Do)(const BBCLINE *l) {
-    static bool all = false;
-    if (l->line == 0) { all = redraw;redraw = false; }
-    const bool isNew = _IsNew(l);
-    if (!all && !isNew) return;
     uint8_t *buffer = DSPRowBuffer();
     uint32_t *to = (uint32_t *)(buffer + LEFT);
     const uint8_t *p = l->pixels;
@@ -90,6 +91,7 @@ static void KEEPINRAM(_Do)(const BBCLINE *l) {
 static bool _QueueInitialise(void) { return true; }
 void VIDLine(int line,bool isTeletext,const uint8_t *pixels) {
     static BBCLINE l;
+    if (!_IsWanted(line,isTeletext,pixels)) return;
     l.line = line;l.isTeletext = isTeletext;
     memcpy(l.pixels,pixels,sizeof(l.pixels));
     _Do(&l);
@@ -126,12 +128,13 @@ static void KEEPINRAM(_Task)(void *arg) {
 static void KEEPINRAM(_Wake)(void) { if (GET(sleeping)) xTaskNotifyGive(task); }
 
 void KEEPINRAM(VIDLine)(int line,bool isTeletext,const uint8_t *pixels) {
+    if (!_IsWanted(line,isTeletext,pixels)) return;
     if (added - GET(taken) >= JOBS) { _Wake();while (added - GET(taken) >= JOBS) { } }
     BBCLINE *l = &jobs[added % JOBS];
     l->line = line;l->isTeletext = isTeletext;
     memcpy(l->pixels,pixels,sizeof(l->pixels));
     SET(added,added + 1);
-    if (line == BBC_LINES - 1 || added - GET(taken) >= WAKE_AT) _Wake();
+    if (added - GET(taken) >= WAKE_AT) _Wake();
 }
 
 /**

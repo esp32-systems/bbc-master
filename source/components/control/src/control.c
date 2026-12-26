@@ -36,14 +36,15 @@
 //      CHIPS                       OK <data> : the 6845's 18 registers, ROMSEL, ACCCON, the system VIA's latch, and the 1770's
 //                                  status, command, track and sector
 //      BREAK                       Press BREAK
-//      RESET [<n> [<model>]]       OK <model> : turn it off and on. n is 1 to hold SHIFT, to start the disk in drive 0. The model is 0
-//                                  a Master, 1 a B, 2 a B+
+//      RESET [<n> [<model>]]       OK <model> : turn it off and on. n is 1 to hold SHIFT, to start the disk in drive 0,
+//                                  or 2 to start the tape. The model is 0 a Master, 1 a B, 2 a B+
 //      JOYSTICK <n> <bits>         Hold a joystick, 1 or 2 : 1 up, 2 down, 4 left, 8 right, 10 fire ; 0 lets go
 //      TYPE <text>                 Type it
 //      DISK <drive> [<name>]       OK <name> : what is in a drive (0 or 1), or put one in, or - for none. 2 is the tape
 //      PAUSE, RESUME               Stop and start the BBC
 //      RUN <frames>                Run that many frames, then pause
 //      SPEED [n]                   OK <n> : times real speed, 0 flat out
+//      TURBO [n]                   OK <n> : 1 if the CPU runs as fast as it will go
 //      KEYS <modifiers> [codes]    Hold these USB keys (hex pairs, 6 at most), until the next KEYS
 //      NETWORK [<in>]              OK <state> <address> : 0 off, 1 broken, 2 no cable, 3 no address,
 //                                  4 ready. <in> 0 pretends that the cable is out, 1 in
@@ -357,6 +358,12 @@ static void _Type(void) {
     _Reply("OK");
 }
 
+static void _Turbo(void) {
+    uint32_t on;
+    if (_Number(1,&on)) BBCSetTurbo(on != 0);
+    _Reply("OK");_AddText(" %X",BBCGetTurbo());
+}
+
 static void _Speed(void) {
     uint32_t n;
     if (argumentCount > 1) {
@@ -374,14 +381,17 @@ static void _Run(void) {
     _Reply("OK");
 }
 
+static void (*restart)(int how) = NULL;                                             // 0 only that, 1 holding SHIFT, 2 for a tape
+void CTLSetRestart(void (*handler)(int how)) { restart = handler; }
+
 static void _Reset(void) {
     uint32_t start,model;
     if (_Number(2,&model)) {
         if (model >= MODELS || BBCMissingROMs(model)[0] != '\0') { _Error("it has no ROMs",0);return; }
         BBCSetModel(model);
     }
-    BBCReset();
-    if (_Number(1,&start) && start != 0) KEYHoldShift(BOOT_FRAMES);
+    if (!_Number(1,&start)) start = 0;
+    if (restart != NULL) restart(start); else BBCReset();
     _Reply("OK");_AddText(" %X",BBCGetModel());
 }
 
@@ -519,6 +529,7 @@ static void _Execute(void) {
     else if (strcmp(word,"RESUME") == 0) { BBCPause(false);_Reply("OK"); }
     else if (strcmp(word,"RUN") == 0) _Run();
     else if (strcmp(word,"SPEED") == 0) _Speed();
+    else if (strcmp(word,"TURBO") == 0) _Turbo();
     else if (strcmp(word,"REPORT") == 0) _Report();
     else if (strcmp(word,"NETWORK") == 0) _Network();
     else if (strcmp(word,"KEYS") == 0) _Keys();

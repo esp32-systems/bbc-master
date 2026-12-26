@@ -34,10 +34,11 @@ A BBC Master 128, for the Olimex ESP32-P4-PC, Linux and Windows, by `/aux/system
 - [x] 12. The Model B and B+
 - [x] 14. Real programs, compared with MAME, and what that finds put right
 - [x] 15. The rest of the documents, and version 1.0
+- [ ] 16. Version 1.1 : tapes, turbo, the debugger, and RAM in the spare sockets
 
 ## Put off till later
 
 | Question | What was done meanwhile |
 | --- | --- |
 | The second processor (Tube) | Left out |
-| Tapes, turbo and the debugger | They aren't in version 1.0. `../todo.md` has them |
+| Tapes, turbo and the debugger | They weren't in version 1.0. Version 1.1 has them |

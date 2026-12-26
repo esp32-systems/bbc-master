@@ -33,9 +33,23 @@ Ghouls, Magic Mushrooms and Planetoid don't start on the Master. They do on the 
 - **Killer Gorilla** plays here, but stops moving in MAME.
 - **Castle Quest** : the unaltered copy is only right on the Model B, in MAME too. `[h]` is right on both.
 
+## Tapes
+
+92 tapes from the same collection were started as a Model B, on 26th December 2026. This is a look at their pictures after they had loaded.
+
+- **90 load**, and start.
+- **Conquering Everest** `[b]` stops in its first program. The collection has it as a bad copy.
+- **Confrontation - Scenarios** has only data, for another program.
+
+## Against version 1.0
+
+154 disks were started with versions 1.0 and 1.1, as a Model B and as a Master. The pictures are the same, but for three which are caught at a slightly different moment.
+
 ## On the board
 
 Castle Quest on the Master, and these on the Model B, all at full speed : Elite, Exile, Chuckie Egg, Planetoid, Thrust, Repton 2, Frak!, Citadel, Galaforce, Knight Lore. Their pictures are right. Flat out, Citadel's title is 1.4 times real speed, and Repton 2's 1.65. The keyboard, a gamepad and the network were found. It was restarted several times, and it draws each time.
+
+In version 1.1, Citadel and Commando were loaded from tape, at about three times real speed.
 
 ## Disks
 

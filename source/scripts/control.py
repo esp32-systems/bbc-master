@@ -458,6 +458,7 @@ def Main():
   pause / resume                stop and start it
   run <frames>                  run that many frames, then pause
   profile [core] [lines]        where the board's time goes, by function or line, over 2 seconds
+  turbo [on | off]              the CPU as fast as it will go
   speed [n]                     show or set the speed : 1-16 times, 0 flat out
   status                        paused or not, and the frame count
   network                       its state, and its address
@@ -540,11 +541,14 @@ def Run(link,words,args):
     elif command == "mkdir":
         Need(words,1,1,"mkdir <dir>")
         storage.MakeDirectory(words[0])
+    elif command == "turbo":
+        Need(words,0,1,"turbo [on | off]")
+        print("on" if link.Command("TURBO",*[ "1" if w == "on" else "0" for w in words ]) == "1" else "off")
     elif command == "reset":
-        Need(words,0,2,"reset [master | b | b+] [disk]")
+        Need(words,0,2,"reset [master | b | b+] [disk | tape]")
         model = [ MODELS.index(w.lower()) for w in words if w.lower() in MODELS ]
-        if any(w.lower() not in MODELS + [ "disk" ] for w in words): raise ControlError("usage : reset [master | b | b+] [disk]")
-        link.Command("RESET","1" if "disk" in words else "0",*[ str(m) for m in model ])
+        if any(w.lower() not in MODELS + [ "disk","tape" ] for w in words): raise ControlError("usage : reset [master | b | b+] [disk | tape]")
+        link.Command("RESET","1" if "disk" in words else "2" if "tape" in words else "0",*[ str(m) for m in model ])
     elif command == "joy":
         Need(words,2,99,"joy <1 or 2> <moves> ...")
         for move in words[1:]:

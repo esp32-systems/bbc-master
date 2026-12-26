@@ -6,3 +6,7 @@
 `CPUExecute()` and the rest, in `bbc_memory.c`, use whichever the model has.
 
 **On the board only the 65C12's code is in internal RAM**, as there isn't room for both. The 6502 runs from flash, through the cache. Both have their tables in internal RAM (`linker.lf`).
+
+## The debugger : `components/cpu6502/debugger`
+
+It is the one that the Oric's emulator has, but for either processor. `DBGSetCPU()` is given where that processor's registers and breakpoints are, and how to run and disassemble it. It is called at each reset.

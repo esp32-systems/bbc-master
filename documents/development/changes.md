@@ -1,5 +1,15 @@
 # Changes, newest first
 
+## 26th December 2026
+
+- **Version 1.1.**
+- Tapes : `.uef`, loading and saving.
+- Empty disks and tapes can be made from the menu.
+- The debugger, on Scroll Lock, for both processors.
+- Turbo : the CPU alone made faster.
+- The Model B and B+ have RAM in sockets 4 to 7.
+- **It is quicker on the board.** Only the lines that have changed are queued. At BASIC's prompt the Master takes 63% of core 0, not 79%.
+
 ## 25th December 2026
 
 - **Version 1.0.**
