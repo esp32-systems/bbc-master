@@ -40,6 +40,13 @@ static int volume = USUAL_VOLUME;
 int SETGetVolume(void) { return volume; }
 void SETSetVolume(int percent) { volume = percent;SNDSetVolume(percent); }
 
+static int _GetFast(void) { return TAPIsFast(); }
+static void _SetFast(int on) { TAPSetFast(on != 0); }
+static int _GetTurbo(void) { return BBCGetTurbo(); }
+static void _SetTurbo(int on) { BBCSetTurbo(on != 0); }
+static int _GetSpare(void) { return MEMHasSpareRAM(); }
+static void _SetSpare(int on) { MEMSetSpareRAM(on != 0); }
+
 static const struct {
     const char *name;
     int low,high;                                                                   // What it can be
@@ -47,6 +54,9 @@ static const struct {
     void (*set)(int value);
 } settings[] = {
     { "model",0,MODELS - 1,BBCGetModel,BBCSetModel },                               // In bbc_machine.h's order
+    { "sideways",0,1,_GetSpare,_SetSpare },
+    { "turbo",0,1,_GetTurbo,_SetTurbo },
+    { "fasttape",0,1,_GetFast,_SetFast },
     { "volume",0,100,SETGetVolume,SETSetVolume }
 };
 
@@ -93,6 +103,7 @@ void SETLoad(void) {
         const int number = atoi(value);
         const int drive = line[5] - '0';
         if (strncmp(line,"drive",5) == 0 && drive >= 0 && drive < BBC_DRIVES && !DSKInsert(drive,value)) LOG("There is no %s",value);
+        if (strcmp(line,"tape") == 0 && !TAPInsert(value)) LOG("There is no %s",value);
         if (strcmp(line,"cmos") == 0) _ReadCMOS(value);
         for (int i = 0;i < SETTINGS;i++)
             if (strcmp(line,settings[i].name) == 0 && number >= settings[i].low && number <= settings[i].high) settings[i].set(number);
@@ -110,6 +121,7 @@ bool SETSave(void) {
     for (int i = 0;i < SETTINGS;i++) size += snprintf(data + size,sizeof(data) - size,"%s %d\n",settings[i].name,settings[i].get());
     for (int i = 0;i < BBC_DRIVES;i++)
         if (DSKWhere(i)[0] != '\0') size += snprintf(data + size,sizeof(data) - size,"drive%d %s\n",i,DSKWhere(i));
+    if (TAPWhere()[0] != '\0') size += snprintf(data + size,sizeof(data) - size,"tape %s\n",TAPWhere());
     if (isKept) {                                                                   // Not before it has started : there are none.
         size += snprintf(data + size,sizeof(data) - size,"cmos ");
         for (int i = 0;i < BBC_SETTINGS;i++) size += snprintf(data + size,sizeof(data) - size,"%02x",BBCGetSettings()[i]);

@@ -565,10 +565,11 @@ def Run(link,words,args):
         print("{0} from top to bottom (of 65535)".format(max(left) - min(left)) +
               (", about {0:.0f}Hz".format(48000 * (len(ups) - 1) / (ups[-1] - ups[0])) if len(ups) > 1 else ""))
     elif command == "disk":
-        Need(words,0,2,"disk [drive] [name | -]")
-        if words and words[0] not in ("0","1"): raise ControlError("The drives are 0 and 1")
-        for drive in words[0] if words else "01":
-            name = link.Command("DISK",drive,*[ Name(w) for w in words[1:] ],timeout = 60)
+        Need(words,0,2,"disk [0 | 1 | tape] [name | -]")
+        places = { "0":0,"1":1,"tape":2 }
+        if words and words[0].lower() not in places: raise ControlError("They are " + " ".join(places))
+        for drive in [ words[0].lower() ] if words else places:
+            name = link.Command("DISK",str(places[drive]),*[ Name(w) for w in words[1:] ],timeout = 60)
             print("{0} : {1}".format(drive,bytes.fromhex(name).decode("utf-8") or "nothing"))
     elif command == "chips":
         Need(words,0,0,"chips")

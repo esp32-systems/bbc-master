@@ -57,6 +57,10 @@ void BBCReset(void);                                                            
 void BBCPressBreak(void);
 void BBCSetSettings(const uint8_t *from,int count);                                 // What *CONFIGURE changes, which its battery keeps
 const uint8_t *BBCGetSettings(void);                                                // BBC_SETTINGS of them
+void BBCSetDFS(bool on);                                                            // Without a B's disk ROM, there is more memory. From the next reset
+void BBCSetTurbo(bool on);                                                          // The CPU as fast as it will go, and nothing else faster
+bool BBCGetTurbo(void);
+void BBCAdjustTurbo(int taken,int most);
 void BBCRunFrame(bool draw);
 int64_t BBCClock(void);
 uint8_t BBCReadChip(uint16_t a,int left);
@@ -75,6 +79,7 @@ BBCSTATISTICS *BBCGetStatistics(void);
 bool VIDInitialise(void);
 bool VIDReady(void);
 void VIDFlush(void);
+void VIDFrame(void);                                                                // One has ended
 void VIDRedraw(void);
 void VIDLine(int line,bool isTeletext,const uint8_t *pixels);
 //      bbc_keyboard.c
@@ -87,8 +92,28 @@ bool KEYAnyDown(int column);                                                    
 //      bbc_disk.c
 bool DSKInsert(int drive,const char *name);                                         // .ssd, .dsd, .adf or .adl on the storage, or "" for none
 bool DSKInsertData(int drive,const char *name,const uint8_t *data,int size);        // Or one that has been read. It is saved there, if it is written to
+bool DSKCreate(const char *name);                                                   // Make an empty one's file : .ssd, 200K
 const char *DSKWhere(int drive);
 void DSKReset(void);
 void DSKUpdate(void);                                                               // Save what was written, when it is quiet. Call it each frame
 uint8_t DSKRead(uint16_t a,int64_t now);                                            // $FE24-$FE2F
 void DSKWrite(uint16_t a,uint8_t d,int64_t now);
+//      bbc_serial.c
+uint8_t SERRead(int reg,int64_t now);                                               // The 6850 : 0 its status, 1 a byte
+void SERWrite(int reg,uint8_t d,int64_t now);                                       // 8 is the serial ULA
+void SERRun(int64_t now);
+int64_t SERNext(void);
+bool SERInterrupt(void);
+void SERReset(int64_t now);
+bool TAPInsert(const char *name);                                                   // .uef on the storage, or "" for none
+bool TAPInsertData(const char *name,const uint8_t *data,int size);                  // Or one that has been read
+bool TAPCreate(const char *name);                                                   // Make an empty one's file
+const char *TAPWhere(void);
+const char *TAPCommand(void);                                                       // What to type to start it
+int TAPPercent(void);                                                               // How far through it is
+void TAPRewind(void);
+bool TAPIsTurning(void);                                                            // The motor is on, and it is not at its end
+bool TAPIsFast(void);                                                               // The BBC is run flat out while it turns
+void TAPSetFast(bool on);
+void TAPUpdate(void);                                                               // Save what was recorded. Call it each frame
+void TAPFlush(void);                                                                // Stop it, and save it now

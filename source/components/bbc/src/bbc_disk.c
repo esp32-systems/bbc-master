@@ -197,6 +197,25 @@ bool DSKInsert(int drive,const char *name) {
     return isIn;
 }
 
+#define NEW_SECTORS     (800)                                                       // 80 tracks of one side
+
+/**
+ * @brief      Make an empty disk's file : DFS's catalogue, with only how many sectors there are.
+ */
+bool DSKCreate(const char *name) {
+    uint8_t *track = calloc(1,SINGLE_SECTORS * SECTOR_SIZE);
+    int32_t h = (STGIsAvailable() && track != NULL) ? FSOpenMode((char *)name,FSMODE_CREATE | FSMODE_WRITE) : -1;
+    bool ok = h >= 0;
+    for (int i = 0;i < NEW_SECTORS / SINGLE_SECTORS && ok;i++) {
+        if (i == 0) { track[SECTOR_SIZE + 6] = NEW_SECTORS >> 8;track[SECTOR_SIZE + 7] = NEW_SECTORS & 0xFF; }
+        ok = FSWrite(h,track,SINGLE_SECTORS * SECTOR_SIZE) == SINGLE_SECTORS * SECTOR_SIZE;
+        if (i == 0) memset(track,0,SINGLE_SECTORS * SECTOR_SIZE);
+    }
+    free(track);
+    if (h >= 0) ok = FSClose(h) >= 0 && ok;
+    return ok;
+}
+
 void DSKUpdate(void) {
     if (FDCIsBusy(&bbc.fdc)) lastUsed = BBCClock();
     if (lastUsed == 0 || BBCClock() - lastUsed < SAVE_AFTER) return;

@@ -31,6 +31,8 @@ extern BBCMEMORY bbcMemory;
 bool MEMInitialise(void);
 void MEMReset(int model,const uint8_t *mos,const uint8_t *const banks[16]);         // 16K each. NULL is empty, or RAM in the Master's 4 to 7
 void MEMSetROMSEL(uint8_t d);
+void MEMSetSpareRAM(bool on);                                                       // A B and B+ have RAM in sockets 4 to 7. From the next reset
+bool MEMHasSpareRAM(void);
 void MEMSetACCCON(uint8_t d);
 uint8_t MEMPeek(uint16_t address);                                                  // As the CPU sees it, but not the chips
 void MEMPoke(uint16_t address,uint8_t d);                                           // Only RAM

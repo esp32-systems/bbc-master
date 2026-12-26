@@ -31,7 +31,7 @@
 #define LEFT            ((DSP_WIDTH - WIDTH) / 2 * DSP_BYTES_PER_PIXEL)
 
 static volatile bool redraw = true;                                                 // The next frame, all of it
-static BBCLINE *seen;                                                             // The last frame's
+static struct { uint32_t a,b; } seen[BBC_LINES];                                    // A checksum of each line that is there
 static const uint32_t colours[8] = { 0x000000,0xFF0000,0x00FF00,0xFFFF00,0x0000FF,0xFF00FF,0x00FFFF,0xFFFFFF };
 
 static void *_Allocate(int size,bool internal) {
@@ -43,14 +43,26 @@ static void *_Allocate(int size,bool internal) {
 }
 
 /**
+ * @brief      Is it not what is there already ? Comparing it with a copy would take twice as long, as they are both off the chip.
+ */
+static bool KEEPINRAM(_IsNew)(const BBCLINE *l) {
+    uint32_t a = l->isTeletext,b = 1;
+    const uint32_t *p = (const uint32_t *)l->pixels;
+    _Static_assert(ULA_PIXELS % 4 == 0,"They are words");
+    for (int i = 0;i < ULA_PIXELS / 4;i++) { a = (a ^ p[i]) * 0x9E3779B1u;b = (b ^ p[i]) * 0x85EBCA6Bu; }
+    if (seen[l->line].a == a && seen[l->line].b == b) return false;
+    seen[l->line].a = a;seen[l->line].b = b;
+    return true;
+}
+
+/**
  * @brief      Draw a line, if it isn't what is there already. Four pixels of the display are three words.
  */
 static void KEEPINRAM(_Do)(const BBCLINE *l) {
     static bool all = false;
     if (l->line == 0) { all = redraw;redraw = false; }
-    BBCLINE *was = &seen[l->line];
-    if (!all && memcmp(was,l,sizeof(*l)) == 0) return;
-    *was = *l;
+    const bool isNew = _IsNew(l);
+    if (!all && !isNew) return;
     uint8_t *buffer = DSPRowBuffer();
     uint32_t *to = (uint32_t *)(buffer + LEFT);
     const uint8_t *p = l->pixels;
@@ -84,10 +96,12 @@ void VIDLine(int line,bool isTeletext,const uint8_t *pixels) {
 }
 bool VIDReady(void) { return true; }
 void VIDFlush(void) { }
+void VIDFrame(void) { }
 
 #else
 
 #define JOBS            (256)                                                       // More than a frame, and a power of 2
+#define MOST_LEFT       (64)                                                        // Of the last frame, for another to be drawn
 #define WAKE_AT         (8)                                                         // Waking the task costs more than queueing.
 #define VIDEO_CORE      (1)
 #define VIDEO_PRIORITY  (3)                                                         // Below the sound's and USB's
@@ -121,14 +135,14 @@ void KEEPINRAM(VIDLine)(int line,bool isTeletext,const uint8_t *pixels) {
 }
 
 /**
- * @return     true if all of it is drawn. If not, make sure that it is being : a frame with no last line, such as one that is
- *             cut short when the 6845 is set up, leaves a few lines that nothing else would wake the task for.
+ * @brief      The end of a frame : draw what is left. One that is cut short has no last line to wake the task.
  */
-bool KEEPINRAM(VIDReady)(void) {
-    if (GET(taken) == GET(added)) return true;
-    _Wake();
-    return false;
-}
+void KEEPINRAM(VIDFrame)(void) { if (GET(taken) != added) _Wake(); }
+
+/**
+ * @return     true if another frame can be drawn, as nearly all of the last one is.
+ */
+bool KEEPINRAM(VIDReady)(void) { return added - GET(taken) < MOST_LEFT; }
 
 /**
  * @brief      Wait until everything queued is drawn, as the frame buffer is wanted.
@@ -136,7 +150,7 @@ bool KEEPINRAM(VIDReady)(void) {
 void VIDFlush(void) {
     if (xTaskGetCurrentTaskHandle() == task) return;                                // (It is the drawing that wants it.)
     _Wake();
-    while (!VIDReady()) vTaskDelay(1);
+    while (GET(taken) != added) vTaskDelay(1);
 }
 
 static bool _QueueInitialise(void) {
@@ -149,10 +163,7 @@ static bool _QueueInitialise(void) {
 
 #endif
 
-bool VIDInitialise(void) {
-    seen = _Allocate(BBC_LINES * sizeof(BBCLINE),false);
-    return seen != NULL && _QueueInitialise();
-}
+bool VIDInitialise(void) { return _QueueInitialise(); }
 
 
 void VIDRedraw(void) { redraw = true; }

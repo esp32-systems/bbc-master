@@ -13,7 +13,10 @@
 //
 //          -model <name>       master, b or b+
 //          -load <file>        A disk from the PC : .ssd, .dsd, .adf or .adl. It starts itself, if it can
+//                              Or a tape, .uef
 //          -a -b <path>        A disk on the storage, in drive 0 or 1
+//          -tape <path>        A tape on the storage
+//          -turbo              The CPU as fast as it will go
 //          -speed <n>          Run at n times the speed, 1-16 ; 0 is flat out
 //          -frames <n>         Run for n frames, then close
 //          -screenshot <file>  Save the display (a PPM file on the PC) when it closes
@@ -28,12 +31,15 @@
 #include "control_module.h"
 #include "input.h"
 #include "menu.h"
+#ifdef CPU_DEBUGGER
+#include "cpu_debugger.h"
+#endif
 #include <string.h>
 #include <strings.h>
 #include <stdlib.h>
 
 #define FLAT_OUT_US     (14000)
-#define MOST_LOADED     (1024 * 1024)
+#define MOST_LOADED     (4 * 1024 * 1024)
 
 static ROMFILE roms[BBC_ROMS + 1] = {                                               // In BBCROM's order. Which are needed depends on the model
     { "saa5050",960 },{ "mos320.ic24",0x20000,true },{ "os12.rom",0x4000,true },{ "basic2.rom",0x4000,true },{ "bpos2.ic71",0x8000,true },
@@ -54,7 +60,7 @@ static bool _SavePicture(const char *name) {
 static FILE *samples = NULL;
 static void _SaveSample(int16_t s) { if (samples != NULL) fwrite(&s,sizeof(s),1,samples); }
 
-static bool _Load(const char *file) {
+static bool _Load(const char *file,bool *isTape) {
     FILE *f = fopen(file,"rb");
     uint8_t *data = (f == NULL) ? NULL : malloc(MOST_LOADED);
     const int size = (data == NULL) ? 0 : (int)fread(data,1,MOST_LOADED,f);
@@ -62,7 +68,9 @@ static bool _Load(const char *file) {
     const char *name = strrchr(file,'/');
     char where[FS_MAXFILENAMESIZE+1];
     snprintf(where,sizeof(where),"/%s",(name == NULL) ? file : name + 1);
-    const bool ok = size > 0 && DSKInsertData(0,where,data,size);
+    const char *type = strrchr(where,'.');
+    *isTape = type != NULL && strcasecmp(type,".uef") == 0;
+    const bool ok = size > 0 && (*isTape ? TAPInsertData(where,data,size) : DSKInsertData(0,where,data,size));
     free(data);
     return ok;
 }
@@ -110,9 +118,13 @@ int MAINPROGRAM(void) {
     BBCSetROMs(roms);
     PSGSetSampleRate(SNDGetSampleFrequency());SNDSetSource(PSGRender);
     INPInitialise();
+    #ifdef CPU_DEBUGGER
+    DBGSetIdle(CTLUpdate);
+    #endif
     SETSetVolume(SETGetVolume());
     SETLoad();
-    bool startsDisk = false;
+    bool startsDisk = false,startsTape = false;
+    for (int i = 0;i < COMArgumentCount();i++) if (strcmp(COMArgument(i),"-turbo") == 0) BBCSetTurbo(true);
     for (int i = 0;i + 1 < COMArgumentCount();i++) {
         const char *option = COMArgument(i),*value = COMArgument(i + 1);
         if (strcmp(option,"-model") == 0) _SetModel(value);
@@ -122,11 +134,12 @@ int MAINPROGRAM(void) {
         if (strcmp(option,"-dump") == 0) dump = value;
         if (strcmp(option,"-type") == 0) text = value;
         if ((strcmp(option,"-a") == 0 || strcmp(option,"-b") == 0) && !DSKInsert(option[1] - 'a',value)) LOG("%s can't be used as a disk",value);
-        if (strcmp(option,"-load") == 0) { if (!_Load(value)) { LOG("%s can't be loaded",value);return 1; }startsDisk = true; }
+        if (strcmp(option,"-load") == 0) { if (!_Load(value,&startsTape)) { LOG("%s can't be loaded",value);return 1; }startsDisk = !startsTape; }
+        if (strcmp(option,"-tape") == 0 && !TAPInsert(value)) LOG("%s can't be used as a tape",value);
         if (strcmp(option,"-samples") == 0) { samples = fopen(value,"wb");PSGSetTap(_SaveSample); }
     }
     if (!_CheckROMs()) return 1;
-    if (startsDisk) INPStartDisk(); else INPRestart();
+    if (startsDisk) INPStartDisk(); else if (startsTape) INPStartTape(); else INPRestart();
     if (text != NULL) INPTypeWhenReady(text);
     const BBCSTATISTICS *s = BBCGetStatistics();
     while (COMAppRunning()) {
@@ -142,6 +155,7 @@ int MAINPROGRAM(void) {
         COMUpdate();
     }
 done:
+    TAPFlush();
     DSKReset();                                                                     // (It saves what was written.)
     if (samples != NULL) fclose(samples);
     if (dump != NULL) { FILE *f = fopen(dump,"wb");if (f != NULL) { fwrite(bbcMemory.ram,1,BBC_RAM,f);fclose(f); } }

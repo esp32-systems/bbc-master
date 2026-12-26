@@ -48,8 +48,18 @@ void INPTypeWhenReady(const char *text) {
     if (toType != NULL) *to = '\0';
 }
 
-void INPRestart(void) { free(toType);toType = NULL;BBCReset(); }
+static void _Restart(bool hasDFS) { free(toType);toType = NULL;BBCSetDFS(hasDFS);BBCReset(); }
+void INPRestart(void) { _Restart(true); }
 void INPStartDisk(void) { INPRestart();KEYHoldShift(BOOT_FRAMES); }
+
+
+//
+//      A B or B+ is started without its disk ROM, so that it has the memory that programs on tape expect.
+//
+void INPStartTape(void) {
+    _Restart(false);TAPRewind();
+    INPTypeWhenReady(TAPCommand());
+}
 
 void INPFrame(void) {
     SETKeepSettings();

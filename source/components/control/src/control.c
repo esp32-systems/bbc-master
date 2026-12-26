@@ -40,7 +40,7 @@
 //                                  a Master, 1 a B, 2 a B+
 //      JOYSTICK <n> <bits>         Hold a joystick, 1 or 2 : 1 up, 2 down, 4 left, 8 right, 10 fire ; 0 lets go
 //      TYPE <text>                 Type it
-//      DISK <drive> [<name>]       OK <name> : what is in a drive (0 or 1), or put one in, or - for none
+//      DISK <drive> [<name>]       OK <name> : what is in a drive (0 or 1), or put one in, or - for none. 2 is the tape
 //      PAUSE, RESUME               Stop and start the BBC
 //      RUN <frames>                Run that many frames, then pause
 //      SPEED [n]                   OK <n> : times real speed, 0 flat out
@@ -395,10 +395,15 @@ static void _Joystick(void) {
 static void _Disk(void) {
     char name[FS_MAXFILENAMESIZE+1];
     uint32_t drive;
-    if (!_Number(1,&drive) || drive >= BBC_DRIVES) { _Error("drive",0);return; }
-    if (argumentCount > 2 && (!_Name(2,name) || !DSKInsert(drive,(strcmp(name,"-") == 0) ? "" : name))) { _Error("open",0);return; }
+    if (!_Number(1,&drive) || drive > BBC_DRIVES) { _Error("drive",0);return; }
+    if (argumentCount > 2) {
+        if (!_Name(2,name)) { _Error("name",0);return; }
+        if (strcmp(name,"-") == 0) name[0] = '\0';
+        if (!((drive == BBC_DRIVES) ? TAPInsert(name) : DSKInsert(drive,name))) { _Error("open",0);return; }
+    }
+    const char *is = (drive == BBC_DRIVES) ? TAPWhere() : DSKWhere(drive);
     _Reply("OK ");
-    _AddHex((const uint8_t *)DSKWhere(drive),strlen(DSKWhere(drive)));
+    _AddHex((const uint8_t *)is,strlen(is));
 }
 
 static void _Chips(void) {

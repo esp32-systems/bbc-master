@@ -21,12 +21,16 @@
 #include "common_module.h"
 #include "bbc_machine.h"
 #include "psg_module.h"
+#ifdef CPU_DEBUGGER
+#include "cpu_debugger.h"
+#endif
 
 #define FIRST_LINE      (24)                                                        // Shown, after vertical sync
 #define MOST_LINES      (400)                                                       // If there is no sync
 #define FEWEST_LINES    (200)                                                       // Before the 6845 is set up, its frames are very short.
 #define SYNC_TO_PICTURE (30)                                                        // From horizontal sync, at 2MHz, in the MOS's modes
 #define MARGIN          (64)                                                        // Pixels to the left of that picture
+#define TURBO_MOST      (32)
 #define ACCESS          (3)                                                         // Cycles from the start of an instruction to when it uses a chip, usually
 
 enum { LATCH_SOUND,LATCH_CLOCK_READ,LATCH_CLOCK_DATA,LATCH_KEYBOARD,LATCH_SIZE_0,LATCH_SIZE_1,LATCH_CAPS,LATCH_SHIFT };
@@ -44,6 +48,8 @@ static int64_t now = 0,sliceEnd = 0,lineStart = 0;
 static bool running = false,drawing = false;
 static int drawn = 0;                                                               // Characters of this line
 static uint8_t portB = 0;
+static bool isTurbo = false,hasDFS = true;
+static int turboRate = 1,rate = 1;                                                  // The CPU's cycles in each of the machine's
 
 static const uint8_t settings[] = { 0,0,0,0,0,0xC9,0xFF,0xFF,0x12,0x00,0x17,0x0A,0x1E,0x05,0x00,0x35,0xA6 }; // As a Master's MOS 3.20 has them
 
@@ -133,7 +139,7 @@ static bool _IsSlow(uint16_t a) { return a < 0xFE20 || (a >= 0xFE40 && a < 0xFE8
  * @return     When this access is. A slow chip has to wait for its own clock.
  */
 static int64_t _Time(uint16_t a,int left) {
-    int64_t t = running ? sliceEnd - left + ACCESS : now;
+    int64_t t = running ? sliceEnd - left / rate + ACCESS : now;
     bbcSlow = 0;
     if (_IsSlow(a)) { bbcSlow = 1 + (t & 1);t += bbcSlow; }
     return t;
@@ -145,7 +151,7 @@ static bool isAsserted = false;
  * @brief      While an interrupt is on, the CPU is run without looking for the next. So when it goes off, look again.
  */
 static void KEEPINRAM(_CheckInterrupt)(int64_t t) {
-    const bool is = VIAInterrupt(&bbc.system,t >> 1) || VIAInterrupt(&bbc.user,t >> 1);
+    const bool is = VIAInterrupt(&bbc.system,t >> 1) || VIAInterrupt(&bbc.user,t >> 1) || SERInterrupt();
     if (isAsserted && !is) CPUStop();
     isAsserted = is;
     CPUSetIRQ(is);
@@ -232,7 +238,7 @@ uint8_t KEEPINRAM(BBCReadChip)(uint16_t a,int left) {
     uint8_t d = 0xFE;                                                               // Nothing : the bus still has the address's high byte. No second processor, for one
     if (a < 0xFE00) return 0xFF;                                                    // FRED and JIM : nothing is there
     if (a < 0xFE08) return CRTCRead(&bbc.crtc,a & 1);
-    if (a < 0xFE10) return (a & 1) ? 0 : 0x02;                                      // The serial chip : it can always send
+    if (a < 0xFE10) { d = SERRead(a & 1,t);_CheckInterrupt(t);return d; }
     if (IS_ADC(a)) { d = _ReadADC(a & 3,t);_CheckInterrupt(t);return d; }
     if (!IS_MASTER && a >= 0xFE80 && a < 0xFE84) return d;                          // This can't be read. The DFS looks.
     if (IS_DISK(a)) { d = DSKRead(_DiskAddress(a),t);_CheckNMI();return d; }
@@ -251,6 +257,7 @@ void KEEPINRAM(BBCWriteChip)(uint16_t a,uint8_t d,int left) {
     const int64_t t = _Time(a,left);
     if (a < 0xFE00) return;
     if (a < 0xFE08) { _DrawTo(t);CRTCWrite(&bbc.crtc,a & 1,d);return; }
+    if (a < 0xFE18) { SERWrite((a < 0xFE10) ? a & 1 : 8,d,t);_CheckInterrupt(t);CPUStop();return; }
     if (a >= 0xFE20 && a < 0xFE24) { _DrawTo(t);ULAWrite(&bbc.ula,a & 1,d);return; }
     if (IS_ADC(a)) { _WriteADC(a & 3,d,t);CPUStop();return; }
     if (IS_DISK(a)) { const uint16_t to = _DiskAddress(a);DSKWrite(to,(to == 0xFE24) ? _DiskControl(d) : d,t);_CheckNMI();CPUStop();return; }
@@ -274,11 +281,12 @@ void KEEPINRAM(BBCWriteChip)(uint16_t a,uint8_t d,int left) {
 static void KEEPINRAM(_RunTo)(int64_t end) {
     while (now < end) {
         FDCRun(&bbc.fdc,now / 2);_CheckNMI();
-        _RunADC(now);
+        _RunADC(now);SERRun(now);
         _CheckInterrupt(now);
         int64_t next = end;
         if (FDCNext(&bbc.fdc) * 2 < next) next = FDCNext(&bbc.fdc) * 2;
         if (bbc.adc.done < next) next = bbc.adc.done;
+        if (SERNext() < next) next = SERNext();
         if (next <= now) next = now + 1;
         if (!isAsserted) {
             const uint64_t a = VIACyclesToInterrupt(&bbc.system,now >> 1),b = VIACyclesToInterrupt(&bbc.user,now >> 1);
@@ -286,9 +294,12 @@ static void KEEPINRAM(_RunTo)(int64_t end) {
             if (first < next) next = (first <= now) ? now + 1 : first;
         }
         sliceEnd = next;running = true;
-        const int done = CPUExecute((int)(next - now));
+        const int done = CPUExecute((int)(next - now) * rate);
         running = false;
-        now += (done > 0) ? done : 1;
+        static int over = 0;                                                        // Less than a cycle of the machine's, with turbo
+        over += done;
+        now += (over >= rate) ? over / rate : 1;
+        over = (over >= rate) ? over % rate : 0;
         BBCGetStatistics()->cycles += done;
     }
 }
@@ -313,7 +324,8 @@ static void _KeepTime(void) {
  * @param[in]  draw  Show it
  */
 void KEEPINRAM(BBCRunFrame)(bool draw) {
-    KEYUpdate();_DataBus(now >> 1);_Buttons(now >> 1);_KeepTime();DSKUpdate();
+    KEYUpdate();_DataBus(now >> 1);_Buttons(now >> 1);_KeepTime();DSKUpdate();TAPUpdate();
+    rate = isTurbo ? turboRate : 1;
     CRTC *c = &bbc.crtc;
     for (int line = 0;line < MOST_LINES;line++) {
         CRTCNextLine(c);
@@ -332,7 +344,7 @@ void KEEPINRAM(BBCRunFrame)(bool draw) {
         }
         lineStart = end;
     }
-    PSGRun(now * 2);
+    PSGRun(now * 2);VIDFrame();
 }
 
 static void _Start(void) {
@@ -397,11 +409,11 @@ static void _MapROMs(void) {
             break;
         case MODEL_B:
             mos = roms[ROM_B_MOS].data;
-            banks[15] = roms[ROM_B_BASIC].data;banks[14] = roms[ROM_DFS].data;
+            banks[15] = roms[ROM_B_BASIC].data;banks[14] = hasDFS ? roms[ROM_DFS].data : NULL;
             break;
         case MODEL_BPLUS:
             mos = roms[ROM_BPLUS].data + BANK;
-            banks[15] = roms[ROM_BPLUS].data;banks[14] = roms[ROM_DFS].data;
+            banks[15] = roms[ROM_BPLUS].data;banks[14] = hasDFS ? roms[ROM_DFS].data : NULL;
             break;
     }
     MEMReset(bbc.model,mos,banks);
@@ -415,7 +427,7 @@ void BBCReset(void) {
     VIAReset(&bbc.system,now >> 1);
     VIASetPortInputs(&bbc.system,VIA_PORT_B,0xFF,now >> 1);
     if (!hasSettings) BBCSetSettings(settings,sizeof(settings));                    // They are kept when it is turned off.
-    PSGReset();
+    PSGReset();SERReset(now);
     bbc.adc.done = ADC_IDLE;
     bbc.clock[13] = 0x80;                                                           // Its battery is good.
     _Start();
@@ -423,4 +435,43 @@ void BBCReset(void) {
 }
 
 void BBCSetROMs(const ROMFILE *files) { memcpy(roms,files,sizeof(roms)); }
-bool BBCInitialise(void) { return MEMInitialise() && VIDInitialise(); }
+
+/**
+ * @brief      Leave out a B's or B+'s disk ROM, from the next reset. It uses memory that programs on tape want.
+ */
+void BBCSetDFS(bool on) { hasDFS = on; }
+
+void BBCSetTurbo(bool on) { isTurbo = on;turboRate = 1; }
+bool BBCGetTurbo(void) { return isTurbo; }
+
+/**
+ * @brief      After a frame : change turbo's speed for what is left of the time.
+ *
+ * @param[in]  taken  What it took, in microseconds
+ * @param[in]  most   What it should
+ */
+void BBCAdjustTurbo(int taken,int most) {
+    if (!isTurbo || taken <= 0) return;
+    int better = turboRate * most / taken;
+    if (better > turboRate + 1) better = turboRate + 1;                             // Slowly up, but straight down.
+    turboRate = (better < 1) ? 1 : (better > TURBO_MOST) ? TURBO_MOST : better;
+}
+
+#ifdef CPU_DEBUGGER
+static void _DebugInfo(int item,const char **name,char *value) {
+    static const char *names[9] = { "ROM","ACC","LAT","LIN","","","CHR","","" };
+    *name = names[item];
+    const int values[4] = { bbcMemory.romsel,bbcMemory.acccon,bbc.latch,bbc.crtc.line };
+    if (item < 4) sprintf(value,"%02X",values[item]);
+    if (item == 6) sprintf(value,"%d",drawn);
+}
+static uint8_t _DebugPage(int page,uint16_t offset) { return bbcMemory.ram[(page * BANK + offset) & (BBC_RAM - 1)]; }
+#endif
+
+bool BBCInitialise(void) {
+    #ifdef CPU_DEBUGGER
+    DBGSetMachine(MEMPeek,_DebugInfo,BBCPressBreak);
+    DBGSetPages(_DebugPage,BBC_RAM / BANK,0);
+    #endif
+    return MEMInitialise() && VIDInitialise();
+}

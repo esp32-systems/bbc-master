@@ -20,6 +20,9 @@
 #include "common_module.h"
 #include "bbc_machine.h"
 #include "bbc_memory_local.h"
+#ifdef CPU_DEBUGGER
+#include "cpu_debugger.h"
+#endif
 #ifndef RUNTIME
 #include "esp_heap_caps.h"
 #endif
@@ -46,6 +49,7 @@ const uint8_t *bbcFetchPage[256];
 static uint8_t nowhere[PAGES],nothing[PAGES];
 static const uint8_t *mos,*banks[16];
 static int model;
+static bool hasSpareRAM = true;                                                     // In a B's or B+'s spare sockets, 4 to 7
 
 bool MEMInitialise(void) {
     memset(nothing,0xFF,sizeof(nothing));
@@ -81,7 +85,7 @@ static void _MapSideways(void) {
             uint8_t *ram = NULL;
             const uint8_t *read = nothing;
             if ((bbcMemory.romsel & SEL_PRIVATE) && p < SIDEWAYS + privatePages) ram = bbcMemory.ram + BBC_PRIVATE + at;
-            else if (model == MODEL_MASTER && bank >= 4 && bank < 8) ram = bbcMemory.ram + BBC_SIDEWAYS + (bank - 4) * 0x4000 + at;
+            else if ((model == MODEL_MASTER || hasSpareRAM) && bank >= 4 && bank < 8) ram = bbcMemory.ram + BBC_SIDEWAYS + (bank - 4) * 0x4000 + at;
             else if (banks[bank] != NULL) read = banks[bank] + at;
             _Set(s,p,ram ? ram : read,ram ? ram : nowhere);
             bbcFetchPage[p] = bbcReadPage[s][p];
@@ -111,6 +115,9 @@ void KEEPINRAM(MEMSetACCCON)(uint8_t d) {
     if (changed & (BPLUS_SHADOW | ACC_SHOWN | ACC_SHADOW | ACC_MOS_SHADOW)) _MapScreen();
     if (changed & ACC_PRIVATE) _MapMOS();
 }
+
+void MEMSetSpareRAM(bool on) { hasSpareRAM = on; }
+bool MEMHasSpareRAM(void) { return hasSpareRAM; }
 
 void MEMReset(int which,const uint8_t *theMOS,const uint8_t *const theBanks[16]) {
     model = which;mos = theMOS;
@@ -155,8 +162,27 @@ void MEMPoke(uint16_t a,uint8_t d) { uint8_t *p = bbcWritePage[0][a >> 8];if (p 
 //
 // *******************************************************************************************
 
-void CPUReset(void) { if (model == MODEL_MASTER) C02Reset(); else CPUReset6502(); }
+#ifdef CPU_DEBUGGER
+static const DBGCPU forMaster = {
+    .a = &c02.a,.x = &c02.x,.y = &c02.y,.s = &c02.s,.p = &c02.p,.pc = &c02.pc,.lines = &c02.lines,.breakAddress = c02.breakAddress,
+    .breakHit = &c02.breakHit,.held = &c02.held,.isStopped = &c02.stopped,.lineBreak = C02_LINE_BREAK,.lineIRQ = C02_LINE_IRQ,
+    .execute = C02Execute,.disassemble = C02Disassemble
+},forOthers = {
+    .a = &cpu6502.a,.x = &cpu6502.x,.y = &cpu6502.y,.s = &cpu6502.s,.p = &cpu6502.p,.pc = &cpu6502.pc,.lines = &cpu6502.lines,
+    .breakAddress = cpu6502.breakAddress,.breakHit = &cpu6502.breakHit,.held = &cpu6502.held,.isStopped = &cpu6502.jammed,
+    .lineBreak = M65_LINE_BREAK,.lineIRQ = M65_LINE_IRQ,.execute = CPUExecute6502,.disassemble = M65Disassemble
+};
+int KEEPINRAM(CPUExecute)(int cycles) { return DBGExecute(cycles); }
+#else
 int KEEPINRAM(CPUExecute)(int cycles) { return (model == MODEL_MASTER) ? C02Execute(cycles) : CPUExecute6502(cycles); }
+#endif
+
+void CPUReset(void) {
+    if (model == MODEL_MASTER) C02Reset(); else CPUReset6502();
+    #ifdef CPU_DEBUGGER
+    DBGSetCPU((model == MODEL_MASTER) ? &forMaster : &forOthers);
+    #endif
+}
 void KEEPINRAM(CPUSetIRQ)(bool asserted) { if (model == MODEL_MASTER) C02SetIRQ(asserted); else M65SetIRQ(&cpu6502,asserted); }
 void KEEPINRAM(CPUNMI)(void) { if (model == MODEL_MASTER) C02NMI(); else M65NMI(&cpu6502); }
 void KEEPINRAM(CPUStop)(void) { if (model == MODEL_MASTER) C02StopExecution(); else M65Stop(&cpu6502); }
